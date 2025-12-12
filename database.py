@@ -69,4 +69,6 @@ class Database:
             row = await conn.fetchrow("""
                 SELECT verified FROM verify WHERE user_id=$1
             """, user_id)
-            return row["verified"] if row else False        
+            return row["verified"] if row else False       
+
+db = Database() 

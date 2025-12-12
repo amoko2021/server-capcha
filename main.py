@@ -1,9 +1,8 @@
 from aiohttp import web
 import aiohttp
-from database import Database
+from database import db
 import os
 
-db = Database()
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 
 routes = web.RouteTableDef()
@@ -56,7 +55,7 @@ async def submit(request):
 
 
 async def init_app():
-    await db.connect()
+    await db.init()
     app = web.Application()
     app.add_routes(routes)
     return app
