@@ -61,4 +61,4 @@ async def init_app():
     return app
 
 
-web.run_app(init_app(), port=os.getenv("PORT", 8080))
+web.run_app(init_app(), port=int(os.getenv("PORT", 8080)))
