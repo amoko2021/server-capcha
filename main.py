@@ -117,7 +117,7 @@ async def check_xsmb_result_job():
 
 async def send_telegram_message(chat_id: int, text: str):
     reply_keyboard = {
-        "keyboard": [["▶️ Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
+        "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
         "resize_keyboard": True,
     }
 
