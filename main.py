@@ -2,12 +2,117 @@ from aiohttp import web
 import aiohttp
 from database import db
 import os
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from zoneinfo import ZoneInfo
+from datetime import datetime
+import requests
 
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 routes = web.RouteTableDef()
+
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+REWARD_AMOUNT = 10_000
+
+
+async def get_results_json():
+    results_url = os.getenv("RESULT_URL_V2")
+
+    try:
+        response = requests.get(results_url)
+
+        if response.status_code == 200:
+            data = response.json()
+            return data["results"]
+        else:
+            return {}
+    except Exception as e:
+        return {}
+
+
+async def check_xsmb_result_job():
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            # 1️⃣ tránh chạy 2 lần / ngày
+            exists = await conn.fetchrow(
+                """
+                SELECT 1 FROM xsmb_result
+                WHERE result_date =
+                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                """
+            )
+            if exists:
+                return
+
+            # 2️⃣ lấy kết quả
+            result = await get_results_json()
+            special_prize = result["ĐB"][0]
+            win_number = special_prize[-2:]
+
+            # 3️⃣ người trúng
+            winners = await conn.fetch(
+                """
+                SELECT user_id
+                FROM minigame
+                WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                  AND guess_number = $1
+                """,
+                win_number,
+            )
+
+            # 4️⃣ cộng tiền + gửi tin
+            for row in winners:
+                await conn.execute(
+                    """
+                    UPDATE users
+                    SET balance = balance + $1
+                    WHERE user_id = $2
+                    """,
+                    REWARD_AMOUNT,
+                    row["user_id"],
+                )
+
+                await send_telegram_message(
+                    row["user_id"],
+                    f"🎉 CHÚC MỪNG BẠN!\n\n"
+                    f"🎯 Số trúng: {win_number}\n"
+                    f"💰 Bạn nhận được {REWARD_AMOUNT:,} VNĐ",
+                )
+
+            # 5️⃣ broadcast cho người không trúng
+            losers = await conn.fetch(
+                """
+                SELECT user_id
+                FROM minigame
+                WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                  AND guess_number != $1
+                """,
+                win_number,
+            )
+
+            for row in losers:
+                await send_telegram_message(
+                    row["user_id"],
+                    f"😢 Rất tiếc!\n\n"
+                    f"🎯 Số trúng hôm nay: {win_number}\n"
+                    f"👉 Chúc bạn may mắn vào ngày mai!",
+                )
+
+            # 6️⃣ đánh dấu đã xử lý (commit cuối)
+            await conn.execute(
+                """
+                INSERT INTO xsmb_result (result_date, win_number)
+                VALUES (
+                    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                    $1
+                )
+                """,
+                win_number,
+            )
 
 
 async def send_telegram_message(chat_id: int, text: str):
@@ -73,6 +178,11 @@ async def submit(request):
 
 async def init_app():
     await db.init()
+
+    scheduler = AsyncIOScheduler(timezone=VN_TZ)
+    scheduler.add_job(check_xsmb_result_job, trigger="cron", hour=18, minute=45)
+    scheduler.start()
+
     app = web.Application()
     app.add_routes(routes)
     return app

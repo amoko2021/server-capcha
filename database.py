@@ -32,43 +32,108 @@ class Database:
     async def create_tables(self):
         """Create tables if they don't exist"""
         async with self.pool.acquire() as conn:
-            await conn.execute("""
+            await conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS verify (
                     user_id BIGINT PRIMARY KEY,
                     verified BOOLEAN DEFAULT FALSE,
                     pending_token TEXT
                 )
-            """)
+            """
+            )
         print("Tables created successfully!")
 
     async def set_pending_token(self, user_id: int, token: str):
         async with self.pool.acquire() as conn:
-            await conn.execute("""
+            await conn.execute(
+                """
                 UPDATE verify
                 SET pending_token=$2
                 WHERE user_id=$1
-            """, user_id, token)
+            """,
+                user_id,
+                token,
+            )
 
     async def get_pending_token(self, user_id: int):
         async with self.pool.acquire() as conn:
-            row = await conn.fetchrow("""
+            row = await conn.fetchrow(
+                """
                 SELECT pending_token FROM verify WHERE user_id=$1
-            """, user_id)
+            """,
+                user_id,
+            )
             return row["pending_token"] if row else None
 
     async def set_verified(self, user_id: int):
         async with self.pool.acquire() as conn:
-            await conn.execute("""
+            await conn.execute(
+                """
                 UPDATE verify
                 SET verified=TRUE, pending_token=NULL
                 WHERE user_id=$1
-            """, user_id)
+            """,
+                user_id,
+            )
 
     async def is_verified(self, user_id: int) -> bool:
         async with self.pool.acquire() as conn:
-            row = await conn.fetchrow("""
+            row = await conn.fetchrow(
+                """
                 SELECT verified FROM verify WHERE user_id=$1
-            """, user_id)
-            return row["verified"] if row else False       
+            """,
+                user_id,
+            )
+            return row["verified"] if row else False
 
-db = Database() 
+    async def is_result_checked_today(self) -> bool:
+        row = await self.pool.fetchrow(
+            """
+            SELECT 1
+            FROM xsmb_result
+            WHERE result_date =
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            LIMIT 1
+            """
+        )
+        return row is not None
+
+    async def get_today_winners(self, win_number: str):
+        return await self.pool.fetch(
+            """
+            SELECT user_id, guess_number
+            FROM minigame
+            WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND guess_number = $1
+            """,
+            win_number,
+        )
+
+    async def get_today_losers(self, win_number: str):
+        return await self.pool.fetch(
+            """
+            SELECT user_id
+            FROM minigame
+            WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND guess_number != $1
+            """,
+            win_number,
+        )
+
+    async def insert_xsmb_result(self, win_number: str):
+        await self.pool.execute(
+            """
+            INSERT INTO xsmb_result (result_date, win_number)
+            VALUES (
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                $1
+            )
+            ON CONFLICT (result_date) DO NOTHING
+            """,
+            win_number,
+        )
+
+
+db = Database()
