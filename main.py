@@ -180,7 +180,7 @@ async def init_app():
     await db.init()
 
     scheduler = AsyncIOScheduler(timezone=VN_TZ)
-    scheduler.add_job(check_xsmb_result_job, trigger="cron", hour=18, minute=45)
+    scheduler.add_job(check_xsmb_result_job, trigger="cron", hour=13, minute=31)
     scheduler.start()
 
     app = web.Application()
