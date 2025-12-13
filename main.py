@@ -9,15 +9,19 @@ TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 routes = web.RouteTableDef()
 
+
 async def send_telegram_message(chat_id: int, text: str):
+    reply_keyboard = {
+        "keyboard": [["▶️ Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
+        "resize_keyboard": True,
+    }
+
     async with aiohttp.ClientSession() as session:
         await session.post(
             f"{TELEGRAM_API}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text
-            }
+            json={"chat_id": chat_id, "text": text, "reply_markup": reply_keyboard},
         )
+
 
 @routes.get("/verify")
 async def verify_page(request):
@@ -49,10 +53,7 @@ async def submit(request):
     async with aiohttp.ClientSession() as session:
         resp = await session.post(
             "https://www.google.com/recaptcha/api/siteverify",
-            data={
-                "secret": SECRET_KEY,
-                "response": captcha_resp
-            }
+            data={"secret": SECRET_KEY, "response": captcha_resp},
         )
         result = await resp.json()
 
@@ -60,13 +61,11 @@ async def submit(request):
         await db.set_verified(uid)
 
         await send_telegram_message(
-            uid,
-            "✅ Xác thực thành công!\nBạn có thể quay lại bot và tiếp tục sử dụng."
+            uid, "✅ Xác thực thành công!\nBạn có thể quay lại bot và tiếp tục sử dụng."
         )
 
         return web.Response(
-            text="Xác thực thành công! Quay lại Telegram.",
-            content_type="text/html"
+            text="Xác thực thành công! Quay lại Telegram.", content_type="text/html"
         )
 
     return web.Response(text="Xác thực thất bại, thử lại.")
