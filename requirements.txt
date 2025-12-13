@@ -1,3 +1,4 @@
 asyncpg
 aiohttp
 apscheduler
+requests
