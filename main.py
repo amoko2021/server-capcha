@@ -9,6 +9,7 @@ import requests
 
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+CHANNEL_ID = int(os.getenv("CHANNEL_ID"))
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 routes = web.RouteTableDef()
@@ -51,6 +52,16 @@ async def check_xsmb_result_job():
             special_prize = result["ĐB"][0]
             win_number = special_prize[-2:]
 
+            # 👉 Đếm số người tham gia
+            total_players = await conn.fetchval(
+                """
+                SELECT COUNT(*)
+                FROM minigame
+                WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                """
+            )
+
             # 3️⃣ người trúng
             winners = await conn.fetch(
                 """
@@ -63,7 +74,9 @@ async def check_xsmb_result_job():
                 win_number,
             )
 
-            # 4️⃣ cộng tiền + gửi tin
+            winner_count = len(winners)
+
+            # 4️⃣ cộng tiền + gửi tin cho người trúng
             for row in winners:
                 await conn.execute(
                     """
@@ -82,7 +95,7 @@ async def check_xsmb_result_job():
                     f"💰 Bạn nhận được {REWARD_AMOUNT:,} VNĐ",
                 )
 
-            # 5️⃣ broadcast cho người không trúng
+            # 5️⃣ gửi cho người không trúng
             losers = await conn.fetch(
                 """
                 SELECT user_id
@@ -102,7 +115,18 @@ async def check_xsmb_result_job():
                     f"👉 Chúc bạn may mắn vào ngày mai!",
                 )
 
-            # 6️⃣ đánh dấu đã xử lý (commit cuối)
+            # 6️⃣ gửi thông báo lên CHANNEL
+            await send_telegram_message(
+                CHANNEL_ID,
+                f"📢 <b>KẾT QUẢ MINIGAME XSMB HÔM NAY</b>\n\n"
+                f"🎯 <b>Số trúng:</b> {win_number}\n"
+                f"👥 <b>Số người tham gia:</b> {total_players}\n"
+                f"🏆 <b>Số người trúng:</b> {winner_count}\n"
+                f"💰 <b>Thưởng mỗi người:</b> {REWARD_AMOUNT:,} VNĐ"
+                f"🔰 Tham gia minigame hàng ngày tại bot @ket_qua_xsmb_bot để có cơ hội trúng thưởng!",
+            )
+
+            # 7️⃣ đánh dấu đã xử lý
             await conn.execute(
                 """
                 INSERT INTO xsmb_result (result_date, win_number)
