@@ -124,6 +124,7 @@ async def check_xsmb_result_job():
                 f"🏆 <b>Số người trúng:</b> {winner_count}\n"
                 f"💰 <b>Thưởng mỗi người:</b> {REWARD_AMOUNT:,} VNĐ"
                 f"🔰 Tham gia minigame hàng ngày tại bot @ket_qua_xsmb_bot để có cơ hội trúng thưởng!",
+                with_keyboard=False,
             )
 
             # 7️⃣ đánh dấu đã xử lý
@@ -139,16 +140,23 @@ async def check_xsmb_result_job():
             )
 
 
-async def send_telegram_message(chat_id: int, text: str):
-    reply_keyboard = {
-        "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
-        "resize_keyboard": True,
+async def send_telegram_message(chat_id: int, text: str, with_keyboard: bool = False):
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
     }
+
+    if with_keyboard:
+        payload["reply_markup"] = {
+            "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
+            "resize_keyboard": True,
+        }
 
     async with aiohttp.ClientSession() as session:
         await session.post(
             f"{TELEGRAM_API}/sendMessage",
-            json={"chat_id": chat_id, "text": text, "reply_markup": reply_keyboard},
+            json=payload,
         )
 
 
@@ -190,7 +198,9 @@ async def submit(request):
         await db.set_verified(uid)
 
         await send_telegram_message(
-            uid, "✅ Xác thực thành công!\nBạn có thể quay lại bot và tiếp tục sử dụng."
+            uid,
+            "✅ Xác thực thành công!\nBạn có thể quay lại bot và tiếp tục sử dụng.",
+            with_keyboard=True,
         )
 
         return web.Response(
