@@ -1,176 +1,213 @@
 from aiohttp import web
 import aiohttp
+import asyncio
 from database import db
 import os
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from zoneinfo import ZoneInfo
-from datetime import datetime
-import requests
 
+# ================== CONFIG ==================
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID"))
+RESULT_URL = os.getenv("RESULT_URL_V2")
+
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
-
-routes = web.RouteTableDef()
-
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 REWARD_AMOUNT = 10_000
 
+SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
+routes = web.RouteTableDef()
+# ============================================
 
-async def get_results_json():
-    results_url = os.getenv("RESULT_URL_V2")
 
+# ================== UTILS ==================
+async def get_results_json(session: aiohttp.ClientSession):
     try:
-        response = requests.get(results_url)
-
-        if response.status_code == 200:
-            data = response.json()
-            return data["results"]
-        else:
-            return {}
+        async with session.get(RESULT_URL, timeout=10) as resp:
+            if resp.status == 200:
+                data = await resp.json()
+                return data.get("results", {})
     except Exception as e:
-        return {}
+        print("[XSMB] Fetch result error:", e)
+    return {}
 
 
+async def send_telegram_message(
+    session: aiohttp.ClientSession,
+    chat_id: int,
+    text: str,
+    with_keyboard: bool = False,
+):
+    async with SEND_SEM:
+        try:
+            payload = {
+                "chat_id": chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+            }
+
+            if with_keyboard:
+                payload["reply_markup"] = {
+                    "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
+                    "resize_keyboard": True,
+                }
+
+            async with session.post(
+                f"{TELEGRAM_API}/sendMessage",
+                json=payload,
+                timeout=10,
+            ):
+                pass
+
+        except Exception as e:
+            print(f"[SEND FAIL] {chat_id}: {e}")
+
+        await asyncio.sleep(0.04)  # chống 429
+
+
+# ================== CRON JOB ==================
 async def check_xsmb_result_job():
-    async with db.pool.acquire() as conn:
-        async with conn.transaction():
-            # 1️⃣ tránh chạy 2 lần / ngày
-            exists = await conn.fetchrow(
-                """
-                SELECT 1 FROM xsmb_result
-                WHERE result_date =
-                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                """
-            )
-            if exists:
-                return
-
-            # 2️⃣ lấy kết quả
-            result = await get_results_json()
-            special_prize = result["ĐB"][0]
-            win_number = special_prize[-2:]
-
-            # 👉 Đếm số người tham gia
-            total_players = await conn.fetchval(
-                """
-                SELECT COUNT(*)
-                FROM minigame
-                WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                """
-            )
-
-            # 3️⃣ người trúng
-            winners = await conn.fetch(
-                """
-                SELECT user_id
-                FROM minigame
-                WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                  AND guess_number = $1
-                """,
-                win_number,
-            )
-
-            winner_count = len(winners)
-
-            # 4️⃣ cộng tiền + gửi tin cho người trúng
-            for row in winners:
-                await conn.execute(
-                    """
-                    UPDATE users
-                    SET balance = balance + $1
-                    WHERE user_id = $2
-                    """,
-                    REWARD_AMOUNT,
-                    row["user_id"],
-                )
-
-                await send_telegram_message(
-                    row["user_id"],
-                    f"🎉 CHÚC MỪNG BẠN!\n\n"
-                    f"🎯 Số trúng: {win_number}\n"
-                    f"💰 Bạn nhận được {REWARD_AMOUNT:,} VNĐ",
-                )
-
-            # 5️⃣ gửi cho người không trúng
-            losers = await conn.fetch(
-                """
-                SELECT user_id
-                FROM minigame
-                WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                      (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                  AND guess_number != $1
-                """,
-                win_number,
-            )
-
-            for row in losers:
-                await send_telegram_message(
-                    row["user_id"],
-                    f"😢 Rất tiếc!\n\n"
-                    f"🎯 Số trúng hôm nay: {win_number}\n"
-                    f"👉 Chúc bạn may mắn vào ngày mai!",
-                )
-
-            # 6️⃣ gửi thông báo lên CHANNEL
-            await send_telegram_message(
-                CHANNEL_ID,
-                f"📢 <b>KẾT QUẢ MINIGAME XSMB HÔM NAY</b>\n\n"
-                f"🎯 <b>Số trúng:</b> {win_number}\n"
-                f"👥 <b>Số người tham gia:</b> {total_players}\n"
-                f"🏆 <b>Số người trúng:</b> {winner_count}\n"
-                f"💰 <b>Thưởng mỗi người:</b> {REWARD_AMOUNT:,} VNĐ"
-                f"🔰 Tham gia minigame hàng ngày tại bot @ket_qua_xsmb_bot để có cơ hội trúng thưởng!",
-                with_keyboard=False,
-            )
-
-            # 7️⃣ đánh dấu đã xử lý
-            await conn.execute(
-                """
-                INSERT INTO xsmb_result (result_date, win_number)
-                VALUES (
-                    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-                    $1
-                )
-                """,
-                win_number,
-            )
-
-
-async def send_telegram_message(chat_id: int, text: str, with_keyboard: bool = False):
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "parse_mode": "HTML",
-    }
-
-    if with_keyboard:
-        payload["reply_markup"] = {
-            "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
-            "resize_keyboard": True,
-        }
+    messages = []
 
     async with aiohttp.ClientSession() as session:
-        await session.post(
-            f"{TELEGRAM_API}/sendMessage",
-            json=payload,
+        async with db.pool.acquire() as conn:
+            async with conn.transaction():
+
+                # 1️⃣ tránh chạy 2 lần / ngày
+                exists = await conn.fetchval(
+                    """
+                    SELECT 1
+                    FROM xsmb_result
+                    WHERE result_date =
+                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                    """
+                )
+                if exists:
+                    print("[XSMB] Already processed today")
+                    return
+
+                # 2️⃣ lấy kết quả
+                result = await get_results_json(session)
+                if not result or "ĐB" not in result:
+                    print("[XSMB] Result not ready")
+                    return
+
+                win_number = result["ĐB"][0][-2:]
+
+                # 3️⃣ thống kê
+                total_players = await conn.fetchval(
+                    """
+                    SELECT COUNT(*)
+                    FROM minigame
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                    """
+                )
+
+                winners = await conn.fetch(
+                    """
+                    SELECT user_id
+                    FROM minigame
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND guess_number = $1
+                    """,
+                    win_number,
+                )
+
+                losers = await conn.fetch(
+                    """
+                    SELECT user_id
+                    FROM minigame
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND guess_number != $1
+                    """,
+                    win_number,
+                )
+
+                # 4️⃣ cộng tiền + gom message
+                for row in winners:
+                    await conn.execute(
+                        """
+                        UPDATE users
+                        SET balance = balance + $1
+                        WHERE user_id = $2
+                        """,
+                        REWARD_AMOUNT,
+                        row["user_id"],
+                    )
+
+                    messages.append(
+                        (
+                            row["user_id"],
+                            f"🎉 <b>CHÚC MỪNG BẠN!</b>\n\n"
+                            f"🎯 Số trúng: <b>{win_number}</b>\n"
+                            f"💰 Nhận được <b>{REWARD_AMOUNT:,} VNĐ</b>",
+                            False,
+                        )
+                    )
+
+                for row in losers:
+                    messages.append(
+                        (
+                            row["user_id"],
+                            f"😢 <b>Rất tiếc!</b>\n\n"
+                            f"🎯 Số trúng hôm nay: <b>{win_number}</b>\n"
+                            f"👉 Hẹn may mắn ngày mai!",
+                            False,
+                        )
+                    )
+
+                # 5️⃣ gửi channel
+                messages.append(
+                    (
+                        CHANNEL_ID,
+                        f"📢 <b>KẾT QUẢ MINIGAME XSMB</b>\n\n"
+                        f"🎯 <b>Số trúng:</b> {win_number}\n"
+                        f"👥 <b>Tham gia:</b> {total_players}\n"
+                        f"🏆 <b>Trúng:</b> {len(winners)}\n"
+                        f"💰 <b>Thưởng:</b> {REWARD_AMOUNT:,} VNĐ\n\n"
+                        f"🔰 @ket_qua_xsmb_bot",
+                        False,
+                    )
+                )
+
+                # 6️⃣ đánh dấu đã xử lý
+                await conn.execute(
+                    """
+                    INSERT INTO xsmb_result (result_date, win_number)
+                    VALUES (
+                        (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                        $1
+                    )
+                    """,
+                    win_number,
+                )
+
+        # 7️⃣ gửi Telegram song song sau khi commit DB
+        await asyncio.gather(
+            *[
+                send_telegram_message(session, chat_id, text, kb)
+                for chat_id, text, kb in messages
+            ]
         )
 
+    print(f"[XSMB] Done – sent {len(messages)} messages")
 
+
+# ================== CAPTCHA ==================
 @routes.get("/verify")
 async def verify_page(request):
     uid = request.query["uid"]
     token = request.query["token"]
 
-    stored_token = await db.get_pending_token(int(uid))
-    if stored_token != token:
+    stored = await db.get_pending_token(int(uid))
+    if stored != token:
         return web.Response(text="Token không hợp lệ!")
 
-    # render HTML
-    with open("verify.html", "r") as f:
+    with open("verify.html", "r", encoding="utf-8") as f:
         html = f.read().replace("{{uid}}", uid).replace("{{token}}", token)
 
     return web.Response(text=html, content_type="text/html")
@@ -180,36 +217,37 @@ async def verify_page(request):
 async def submit(request):
     data = await request.post()
     uid = int(data["uid"])
-    user_token = data["token"]
-    captcha_resp = data.get("g-recaptcha-response")
+    token = data["token"]
+    captcha = data.get("g-recaptcha-response")
 
     stored = await db.get_pending_token(uid)
-    if stored != user_token:
+    if stored != token:
         return web.Response(text="Token không hợp lệ!")
 
     async with aiohttp.ClientSession() as session:
-        resp = await session.post(
+        async with session.post(
             "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": SECRET_KEY, "response": captcha_resp},
-        )
-        result = await resp.json()
+            data={"secret": SECRET_KEY, "response": captcha},
+        ) as resp:
+            result = await resp.json()
 
     if result.get("success"):
         await db.set_verified(uid)
 
-        await send_telegram_message(
-            uid,
-            "✅ Xác thực thành công!\nBạn có thể quay lại bot và tiếp tục sử dụng.",
-            with_keyboard=True,
-        )
+        async with aiohttp.ClientSession() as session:
+            await send_telegram_message(
+                session,
+                uid,
+                "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
+                with_keyboard=True,
+            )
 
-        return web.Response(
-            text="Xác thực thành công! Quay lại Telegram.", content_type="text/html"
-        )
+        return web.Response(text="Xác thực thành công!")
 
-    return web.Response(text="Xác thực thất bại, thử lại.")
+    return web.Response(text="Xác thực thất bại!")
 
 
+# ================== APP ==================
 async def init_app():
     await db.init()
 
