@@ -14,7 +14,7 @@ RESULT_URL = os.getenv("RESULT_URL_V2")
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-REWARD_AMOUNT = 10_000
+REWARD_AMOUNT = 10000
 
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
 routes = web.RouteTableDef()
@@ -202,13 +202,14 @@ async def check_xsmb_result_job():
 async def verify_page(request):
     uid = request.query["uid"]
     token = request.query["token"]
+    invite_id = request.query['invite_id']
 
     stored = await db.get_pending_token(int(uid))
     if stored != token:
         return web.Response(text="Token không hợp lệ!")
 
     with open("verify.html", "r", encoding="utf-8") as f:
-        html = f.read().replace("{{uid}}", uid).replace("{{token}}", token)
+        html = f.read().replace("{{uid}}", uid).replace("{{token}}", token).replace("{{invite_id}}", invite_id)
 
     return web.Response(text=html, content_type="text/html")
 
@@ -218,6 +219,7 @@ async def submit(request):
     data = await request.post()
     uid = int(data["uid"])
     token = data["token"]
+    invite_id = int(data["invite_id"])
     captcha = data.get("g-recaptcha-response")
 
     stored = await db.get_pending_token(uid)
