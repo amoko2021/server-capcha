@@ -209,7 +209,7 @@ async def verify_page(request):
         return web.Response(text="Token không hợp lệ!")
 
     with open("verify.html", "r", encoding="utf-8") as f:
-        html = f.read().replace("{{uid}}", uid).replace("{{token}}", token).replace("{{invite_id}}", invite_id)
+        html = f.read().replace("{{uid}}", uid).replace("{{token}}", token)
 
     return web.Response(text=html, content_type="text/html")
 
@@ -219,7 +219,6 @@ async def submit(request):
     data = await request.post()
     uid = int(data["uid"])
     token = data["token"]
-    invite_id = int(data["invite_id"])
     captcha = data.get("g-recaptcha-response")
 
     stored = await db.get_pending_token(uid)
@@ -235,6 +234,14 @@ async def submit(request):
 
     if result.get("success"):
         await db.set_verified(uid)
+        invite = await db.get_invite(uid)
+
+        if invite and not invite["rewarded"]:
+            inviter_id = invite["inviter_user_id"]
+
+            if inviter_id != uid:
+                await db.add_balance(inviter_id, 1000)
+                await db.mark_invite_rewarded(uid)
 
         async with aiohttp.ClientSession() as session:
             await send_telegram_message(
@@ -242,6 +249,11 @@ async def submit(request):
                 uid,
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
                 with_keyboard=True,
+            )
+            await send_telegram_message(
+                session,
+                inviter_id,
+                f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
             )
 
         return web.Response(text="Xác thực thành công!")

@@ -135,5 +135,27 @@ class Database:
             win_number,
         )
 
+    async def get_invite(self, uid):
+        async with self.pool.acquire() as conn:
+            return await conn.fetchrow("""
+                SELECT * FROM invites WHERE invited_user_id=$1
+            """, uid)
+
+    async def mark_invite_rewarded(self, uid):
+        async with self.pool.acquire() as conn:
+            await conn.execute("""
+                UPDATE invites SET rewarded=TRUE
+                WHERE invited_user_id=$1
+            """, uid)
+
+    async def add_balance(self, user_id: int, amount: float) -> None:
+            """Add balance to user account"""
+            async with self.pool.acquire() as conn:
+                await conn.execute(
+                    """UPDATE users SET balance = balance + $1 WHERE user_id = $2""",
+                    amount,
+                    user_id,
+                )            
+
 
 db = Database()
