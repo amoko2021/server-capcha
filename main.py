@@ -24,13 +24,14 @@ routes = web.RouteTableDef()
 # ================== UTILS ==================
 async def get_results_json(session: aiohttp.ClientSession):
     try:
-        async with session.get(RESULT_URL, timeout=10) as resp:
-            if resp.status == 200:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(RESULT_URL, timeout=10) as resp:
+                if resp.status != 200:
+                    return {}, ""
                 data = await resp.json()
-                return data.get("results", {})
-    except Exception as e:
-        print("[XSMB] Fetch result error:", e)
-    return {}
+                return data.get("results", {}), data.get("time", "")
+    except Exception:
+        return {}, ""
 
 
 async def send_telegram_message(
@@ -88,7 +89,7 @@ async def check_xsmb_result_job():
                     return
 
                 # 2️⃣ lấy kết quả
-                result = await get_results_json(session)
+                result, date = await get_results_json(session)
                 if not result or "ĐB" not in result:
                     print("[XSMB] Result not ready")
                     return
@@ -164,7 +165,7 @@ async def check_xsmb_result_job():
                 messages.append(
                     (
                         CHANNEL_ID,
-                        f"📢 <b>KẾT QUẢ MINIGAME XSMB</b>\n\n"
+                        f"📢 <b>KẾT QUẢ MINIGAME XSMB ngày {date}</b>\n\n"
                         f"🎯 <b>Số trúng:</b> {win_number}\n"
                         f"👥 <b>Tham gia:</b> {total_players}\n"
                         f"🏆 <b>Trúng:</b> {len(winners)}\n"
