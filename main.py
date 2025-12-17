@@ -14,7 +14,7 @@ RESULT_URL = os.getenv("RESULT_URL_V2")
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-REWARD_AMOUNT = 10000
+REWARD_AMOUNT = 50000
 
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
 routes = web.RouteTableDef()
