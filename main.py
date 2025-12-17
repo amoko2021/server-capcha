@@ -175,6 +175,20 @@ async def check_xsmb_result_job():
                     )
                 )
 
+                messages.append(
+                    (
+                        -1001783558982,
+                        f"📢 <b>KẾT QUẢ MINIGAME XSMB ngày {date}</b>\n\n"
+                        f"🎯 <b>Số trúng:</b> {win_number}\n"
+                        f"👥 <b>Tham gia:</b> {total_players}\n"
+                        f"🏆 <b>Trúng:</b> {len(winners)}\n"
+                        f"💰 <b>Thưởng:</b> {REWARD_AMOUNT:,} VNĐ\n\n"
+                        f"🔰 @ket_qua_xsmb_bot",
+                        False,
+                    )
+                )
+
+
                 # 6️⃣ đánh dấu đã xử lý
                 await conn.execute(
                     """
