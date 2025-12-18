@@ -216,7 +216,7 @@ async def check_xsmb_result_job():
             ]
         )
 
-    print(f"[XSMB] Done – sent {len(messages)} messages")
+    logging.info("[XSMB] Result processing completed")
 
 
 # ================== CAPTCHA ==================
@@ -270,6 +270,7 @@ async def submit(request):
                         inviter_id,
                         f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
                     )
+                logging.info(f"Inviter {inviter_id} rewarded for inviting {uid}")
 
         async with aiohttp.ClientSession() as session:
             await send_telegram_message(
@@ -278,6 +279,7 @@ async def submit(request):
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
                 with_keyboard=True,
             )
+        logging.info(f"User {uid} verified successfully")
 
         return web.Response(text="Xác thực thành công!")
 
