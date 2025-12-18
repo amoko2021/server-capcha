@@ -5,6 +5,13 @@ from database import db
 import os
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from zoneinfo import ZoneInfo
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+
 
 # ================== CONFIG ==================
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
@@ -257,6 +264,12 @@ async def submit(request):
             if inviter_id != uid:
                 await db.add_balance(inviter_id, 1000)
                 await db.mark_invite_rewarded(uid)
+                async with aiohttp.ClientSession() as session:
+                    await send_telegram_message(
+                        session,
+                        inviter_id,
+                        f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
+                    )
 
         async with aiohttp.ClientSession() as session:
             await send_telegram_message(
@@ -264,11 +277,6 @@ async def submit(request):
                 uid,
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
                 with_keyboard=True,
-            )
-            await send_telegram_message(
-                session,
-                inviter_id,
-                f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
             )
 
         return web.Response(text="Xác thực thành công!")
