@@ -56,7 +56,7 @@ async def send_telegram_message(
 
             if with_keyboard:
                 payload["reply_markup"] = {
-                    "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"]],
+                    "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"], ["Mời bạn bè nhận thưởng"]],
                     "resize_keyboard": True,
                 }
 
