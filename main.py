@@ -12,7 +12,6 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
-
 # ================== CONFIG ==================
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -279,6 +278,7 @@ async def submit(request):
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
                 with_keyboard=True,
             )
+            logging.info(f"Sent verification success message to {uid}")
         logging.info(f"User {uid} verified successfully")
 
         return web.Response(text="Xác thực thành công!")
