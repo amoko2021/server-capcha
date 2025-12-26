@@ -20,7 +20,7 @@ RESULT_URL = os.getenv("RESULT_URL_V2")
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-REWARD_AMOUNT = os.getenv("REWARD_AMOUNT")
+REWARD_AMOUNT = int(os.getenv("REWARD_AMOUNT"))
 
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
 routes = web.RouteTableDef()
@@ -56,7 +56,11 @@ async def send_telegram_message(
 
             if with_keyboard:
                 payload["reply_markup"] = {
-                    "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"], ["Mời bạn bè nhận thưởng"]],
+                    "keyboard": [
+                        ["Tài khoản"],
+                        ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"],
+                        ["Mời bạn bè nhận thưởng"],
+                    ],
                     "resize_keyboard": True,
                 }
 
@@ -194,7 +198,6 @@ async def check_xsmb_result_job():
                     )
                 )
 
-
                 # 6️⃣ đánh dấu đã xử lý
                 await conn.execute(
                     """
@@ -223,7 +226,7 @@ async def check_xsmb_result_job():
 async def verify_page(request):
     uid = request.query["uid"]
     token = request.query["token"]
-    invite_id = request.query['invite_id']
+    invite_id = request.query["invite_id"]
 
     stored = await db.get_pending_token(int(uid))
     if stored != token:
