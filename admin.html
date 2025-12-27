@@ -171,27 +171,12 @@
         <div id="status" class="status"></div>
 
         <div style="height: 8px"></div>
-        <button id="processWithdrawsBtn" onclick="processWithdraws()">
-          Process Withdraw Requests
+        <button id="processWithdrawsBtn" onclick="loadPendingWithdraws()">
+          Load pending withdraws
         </button>
-        <div
-          id="withdrawStatus"
-          class="status"
-          style="display: none; margin-top: 8px"
-        ></div>
-        <div
-          id="withdrawList"
-          style="
-            display: none;
-            margin-top: 10px;
-            max-height: 160px;
-            overflow: auto;
-            background: #fff;
-            padding: 8px;
-            border-radius: 6px;
-            border: 1px solid #eee;
-          "
-        ></div>
+
+        <div id="withdrawStatus"></div>
+        <div id="withdrawList"></div>
       </div>
 
       <div class="info-box">
@@ -308,6 +293,76 @@
         } finally {
           btn.disabled = false
         }
+      }
+
+      async function loadPendingWithdraws() {
+        const btn = document.getElementById('processWithdrawsBtn')
+        const status = document.getElementById('withdrawStatus')
+        const list = document.getElementById('withdrawList')
+
+        btn.disabled = true
+        status.textContent = '⏳ Loading pending withdraws...'
+        status.className = 'status loading'
+        list.innerHTML = ''
+
+        try {
+          const resp = await fetch('/admin/withdraws/pending', {
+            headers: { 'X-Admin-Token': '{{token}}' },
+          })
+
+          const data = await resp.json()
+          if (!resp.ok) throw new Error(data.error)
+
+          status.textContent = `Found ${data.items.length} pending withdraw(s)`
+          status.className = 'status success'
+
+          for (const w of data.items) {
+            const row = document.createElement('div')
+            row.style.borderBottom = '1px solid #eee'
+            row.style.padding = '6px'
+
+            row.innerHTML = `
+        <b>#${w.id}</b> user:${w.user_id}
+        amount:${new Intl.NumberFormat().format(w.amount)}
+        <button onclick="confirmWithdraw(${w.id})">✅ Confirm</button>
+        <button onclick="cancelWithdraw(${w.id})">❌ Cancel</button>
+      `
+            list.appendChild(row)
+          }
+        } catch (e) {
+          status.textContent = '❌ ' + e.message
+          status.className = 'status error'
+        } finally {
+          btn.disabled = false
+        }
+      }
+
+      async function confirmWithdraw(id) {
+        if (!confirm(`Confirm withdraw #${id}?`)) return
+
+        await updateWithdrawStatus(id, 'approved')
+      }
+
+      async function cancelWithdraw(id) {
+        if (!confirm(`Cancel withdraw #${id}?`)) return
+
+        await updateWithdrawStatus(id, 'canceled')
+      }
+
+      async function updateWithdrawStatus(id, action) {
+        const resp = await fetch(`/admin/withdraws/${id}/${action}`, {
+          method: 'POST',
+          headers: { 'X-Admin-Token': '{{token}}' },
+        })
+
+        const data = await resp.json()
+        if (!resp.ok) {
+          alert(data.error)
+          return
+        }
+
+        alert('✅ Updated successfully')
+        loadPendingWithdraws() // reload list
       }
     </script>
   </body>
