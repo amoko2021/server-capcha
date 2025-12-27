@@ -169,6 +169,29 @@
 
         <button id="runJobBtn" onclick="runJob()">Run Job Manually</button>
         <div id="status" class="status"></div>
+
+        <div style="height: 8px"></div>
+        <button id="processWithdrawsBtn" onclick="processWithdraws()">
+          Process Withdraw Requests
+        </button>
+        <div
+          id="withdrawStatus"
+          class="status"
+          style="display: none; margin-top: 8px"
+        ></div>
+        <div
+          id="withdrawList"
+          style="
+            display: none;
+            margin-top: 10px;
+            max-height: 160px;
+            overflow: auto;
+            background: #fff;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #eee;
+          "
+        ></div>
       </div>
 
       <div class="info-box">
@@ -218,6 +241,55 @@
         } catch (error) {
           status.className = 'status error'
           status.textContent = '❌ Error: ' + error.message
+        } finally {
+          btn.disabled = false
+        }
+      }
+
+      async function processWithdraws() {
+        const btn = document.getElementById('processWithdrawsBtn')
+        const status = document.getElementById('withdrawStatus')
+        const list = document.getElementById('withdrawList')
+
+        btn.disabled = true
+        status.style.display = 'block'
+        status.className = 'status loading'
+        status.textContent = '⏳ Processing pending withdraw requests...'
+        list.style.display = 'none'
+        list.innerHTML = ''
+
+        try {
+          const resp = await fetch('/admin/process-withdraws', {
+            method: 'POST',
+            headers: { 'X-Admin-Token': '{{token}}' },
+          })
+
+          const data = await resp.json()
+          if (!resp.ok) {
+            status.className = 'status error'
+            status.textContent =
+              '❌ ' + (data.error || 'Failed to process withdraws')
+            return
+          }
+
+          status.className = 'status success'
+          status.textContent = `✅ Processed ${data.processed_count} withdraw(s)`
+
+          if (data.processed_count > 0) {
+            list.style.display = 'block'
+            for (const r of data.processed) {
+              const row = document.createElement('div')
+              row.style.padding = '6px 4px'
+              row.style.borderBottom = '1px solid #f0f0f0'
+              row.innerHTML = `#${r.id} user:${
+                r.user_id
+              } amount:${new Intl.NumberFormat().format(r.amount)}`
+              list.appendChild(row)
+            }
+          }
+        } catch (err) {
+          status.className = 'status error'
+          status.textContent = '❌ Error: ' + err.message
         } finally {
           btn.disabled = false
         }

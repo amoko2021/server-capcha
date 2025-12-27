@@ -254,6 +254,63 @@ async def admin_page(request):
     return web.Response(text=html, content_type="text/html")
 
 
+@routes.post("/admin/process-withdraws")
+async def admin_process_withdraws(request):
+    """Process pending withdraw requests: mark as 'approved' and set updated_at.
+
+    This endpoint does NOT perform actual payment transfers — it marks requests
+    as processed and notifies users via Telegram. Requires `X-Admin-Token`.
+    """
+    token = request.headers.get("X-Admin-Token", "")
+    if not token or token != ADMIN_TOKEN:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+
+    async with db.pool.acquire() as conn:
+        pending = await conn.fetch(
+            "SELECT id, user_id, amount, status, created_at FROM withdraw_requests WHERE status = 'pending' ORDER BY created_at"
+        )
+
+        processed = []
+        async with conn.transaction():
+            for row in pending:
+                wid = row["id"]
+                user_id = row["user_id"]
+                amount = float(row["amount"])
+
+                # Mark as approved and set updated_at
+                await conn.execute(
+                    "UPDATE withdraw_requests SET status = 'approved', updated_at = NOW() WHERE id = $1",
+                    wid,
+                )
+
+                # Optional: deduct balance or perform other checks here
+                # Notify user via Telegram (best-effort)
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        await send_telegram_message(
+                            session,
+                            user_id,
+                            f"💸 Yêu cầu rút tiền của bạn (# {wid}) đã được duyệt: {amount:,} VNĐ. Chúng tôi sẽ xử lý giao dịch sớm.",
+                        )
+                except Exception:
+                    pass
+
+                processed.append(
+                    {
+                        "id": wid,
+                        "user_id": user_id,
+                        "amount": amount,
+                    }
+                )
+
+    return web.json_response(
+        {
+            "processed_count": len(processed),
+            "processed": processed,
+        }
+    )
+
+
 @routes.post("/admin/run-job")
 async def admin_run_job(request):
     """Manually trigger the XSMB result checking job"""
