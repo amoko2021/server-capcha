@@ -114,8 +114,9 @@ async def check_xsmb_result_job(target_date=None):
                     target_date_obj,
                 )
                 if exists:
-                    print("[XSMB] Already processed today")
-                    return
+                    raise ValueError(
+                        f"This date ({target_date_obj.strftime('%Y-%m-%d')}) has already been processed!"
+                    )
 
                 # 2️⃣ lấy kết quả
                 result, date = await get_results_json(session)
@@ -269,8 +270,14 @@ async def admin_run_job(request):
         await check_xsmb_result_job(target_date=target_date)
         return web.json_response({"message": "Job executed successfully!"}, status=200)
     except ValueError as e:
-        logging.error(f"[ADMIN] Invalid date format: {e}")
-        return web.json_response({"error": str(e)}, status=400)
+        error_msg = str(e)
+        # Check if it's an "already processed" error or date format error
+        if "already been processed" in error_msg:
+            logging.warning(f"[ADMIN] {error_msg}")
+            return web.json_response({"error": error_msg}, status=409)
+        else:
+            logging.error(f"[ADMIN] Invalid date format: {error_msg}")
+            return web.json_response({"error": error_msg}, status=400)
     except Exception as e:
         logging.error(f"[ADMIN] Job execution failed: {e}")
         return web.json_response({"error": f"Job failed: {str(e)}"}, status=500)
