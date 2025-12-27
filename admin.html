@@ -142,6 +142,31 @@
           Manually trigger the XSMB result checking job. This will check for
           winners, distribute rewards, and send notifications.
         </div>
+
+        <div style="margin-bottom: 15px">
+          <label
+            for="dateInput"
+            style="
+              display: block;
+              margin-bottom: 8px;
+              color: #333;
+              font-weight: 500;
+            "
+            >Select Date (optional):</label
+          >
+          <input
+            type="date"
+            id="dateInput"
+            style="
+              width: 100%;
+              padding: 10px;
+              border: 1px solid #ddd;
+              border-radius: 5px;
+              font-size: 14px;
+            "
+          />
+        </div>
+
         <button id="runJobBtn" onclick="runJob()">Run Job Manually</button>
         <div id="status" class="status"></div>
       </div>
@@ -153,21 +178,31 @@
     </div>
 
     <script>
+      // Set default date to today
+      document.getElementById('dateInput').valueAsDate = new Date()
+
       async function runJob() {
         const btn = document.getElementById('runJobBtn')
         const status = document.getElementById('status')
+        const dateInput = document.getElementById('dateInput')
+        const selectedDate = dateInput.value
 
         btn.disabled = true
         status.className = 'status loading'
         status.textContent = '⏳ Running job...'
 
         try {
+          const payload = {
+            date: selectedDate,
+          }
+
           const response = await fetch('/admin/run-job', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'X-Admin-Token': '{{token}}',
             },
+            body: JSON.stringify(payload),
           })
 
           const data = await response.json()

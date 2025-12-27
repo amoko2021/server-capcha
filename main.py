@@ -79,8 +79,26 @@ async def send_telegram_message(
 
 
 # ================== CRON JOB ==================
-async def check_xsmb_result_job():
+async def check_xsmb_result_job(target_date=None):
+    """
+    Check XSMB result and distribute rewards.
+
+    Args:
+        target_date: Optional date string in format 'YYYY-MM-DD'.
+                    If None, uses today's date in Vietnam timezone.
+    """
+    from datetime import datetime
+
     messages = []
+
+    # Determine the target date
+    if target_date:
+        try:
+            target_date_obj = datetime.strptime(target_date, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError(f"Invalid date format: {target_date}. Use YYYY-MM-DD")
+    else:
+        target_date_obj = datetime.now(VN_TZ).date()
 
     async with aiohttp.ClientSession() as session:
         async with db.pool.acquire() as conn:
@@ -91,9 +109,9 @@ async def check_xsmb_result_job():
                     """
                     SELECT 1
                     FROM xsmb_result
-                    WHERE result_date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    """
+                    WHERE result_date = $1
+                    """,
+                    target_date_obj,
                 )
                 if exists:
                     print("[XSMB] Already processed today")
@@ -112,19 +130,19 @@ async def check_xsmb_result_job():
                     """
                     SELECT COUNT(*)
                     FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    """
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
+                    """,
+                    target_date_obj,
                 )
 
                 winners = await conn.fetch(
                     """
                     SELECT user_id
                     FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number = $1
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
+                      AND guess_number = $2
                     """,
+                    target_date_obj,
                     win_number,
                 )
 
@@ -132,10 +150,10 @@ async def check_xsmb_result_job():
                     """
                     SELECT user_id
                     FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number != $1
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
+                      AND guess_number != $2
                     """,
+                    target_date_obj,
                     win_number,
                 )
 
@@ -203,11 +221,9 @@ async def check_xsmb_result_job():
                 await conn.execute(
                     """
                     INSERT INTO xsmb_result (result_date, win_number)
-                    VALUES (
-                        (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-                        $1
-                    )
+                    VALUES ($1, $2)
                     """,
+                    target_date_obj,
                     win_number,
                 )
 
@@ -246,9 +262,15 @@ async def admin_run_job(request):
         return web.json_response({"error": "Unauthorized"}, status=401)
 
     try:
-        logging.info("[ADMIN] Manual job triggered")
-        await check_xsmb_result_job()
+        data = await request.json()
+        target_date = data.get("date")
+
+        logging.info(f"[ADMIN] Manual job triggered for date: {target_date}")
+        await check_xsmb_result_job(target_date=target_date)
         return web.json_response({"message": "Job executed successfully!"}, status=200)
+    except ValueError as e:
+        logging.error(f"[ADMIN] Invalid date format: {e}")
+        return web.json_response({"error": str(e)}, status=400)
     except Exception as e:
         logging.error(f"[ADMIN] Job execution failed: {e}")
         return web.json_response({"error": f"Job failed: {str(e)}"}, status=500)
