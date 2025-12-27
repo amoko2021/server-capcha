@@ -17,6 +17,7 @@ SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID"))
 RESULT_URL = os.getenv("RESULT_URL_V2")
+ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "admin123")  # Change this in production!
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -222,6 +223,37 @@ async def check_xsmb_result_job():
 
 
 # ================== CAPTCHA ==================
+@routes.get("/admin")
+async def admin_page(request):
+    """Serve the admin panel page"""
+    token = request.query.get("token", "")
+
+    if not token or token != ADMIN_TOKEN:
+        return web.Response(text="Unauthorized", status=401)
+
+    with open("admin.html", "r", encoding="utf-8") as f:
+        html = f.read().replace("{{token}}", token)
+
+    return web.Response(text=html, content_type="text/html")
+
+
+@routes.post("/admin/run-job")
+async def admin_run_job(request):
+    """Manually trigger the XSMB result checking job"""
+    token = request.headers.get("X-Admin-Token", "")
+
+    if not token or token != ADMIN_TOKEN:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+
+    try:
+        logging.info("[ADMIN] Manual job triggered")
+        await check_xsmb_result_job()
+        return web.json_response({"message": "Job executed successfully!"}, status=200)
+    except Exception as e:
+        logging.error(f"[ADMIN] Job execution failed: {e}")
+        return web.json_response({"error": f"Job failed: {str(e)}"}, status=500)
+
+
 @routes.get("/verify")
 async def verify_page(request):
     uid = request.query["uid"]
