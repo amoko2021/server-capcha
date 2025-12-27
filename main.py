@@ -370,10 +370,21 @@ async def get_pending_withdraws(request):
                 FROM withdraw_requests
                 WHERE status = 'pending'
                 ORDER BY created_at
-            """
+                """
             )
 
-        return web.json_response({"items": [dict(r) for r in rows]})
+        items = []
+        for r in rows:
+            items.append(
+                {
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "amount": float(r["amount"]),
+                    "created_at": r["created_at"].isoformat(),  # ✅ FIX
+                }
+            )
+
+        return web.json_response({"items": items})
 
     except Exception as e:
         import traceback
