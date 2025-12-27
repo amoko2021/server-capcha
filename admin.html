@@ -129,6 +129,48 @@
         font-size: 12px;
         color: #1565c0;
       }
+
+      /* Withdraw list scrollable */
+      #withdrawList {
+        max-height: 260px; /* chiều cao tối đa */
+        overflow-y: auto; /* bật cuộn dọc */
+        margin-top: 10px;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        background: #fff;
+      }
+
+      /* Each withdraw row */
+      .withdraw-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px;
+        border-bottom: 1px solid #f0f0f0;
+        font-size: 14px;
+      }
+
+      .withdraw-row:last-child {
+        border-bottom: none;
+      }
+
+      /* Left info */
+      .withdraw-info {
+        color: #333;
+      }
+
+      /* Action buttons container */
+      .withdraw-actions {
+        display: flex;
+        gap: 6px; /* khoảng cách giữa 2 nút */
+      }
+
+      /* Small buttons */
+      .withdraw-actions button {
+        width: auto;
+        padding: 6px 10px;
+        font-size: 13px;
+      }
     </style>
   </head>
   <body>
@@ -321,12 +363,18 @@
             row.style.borderBottom = '1px solid #eee'
             row.style.padding = '6px'
 
+            row.className = 'withdraw-row'
             row.innerHTML = `
-        <b>#${w.id}</b> user:${w.user_id}
-        amount:${new Intl.NumberFormat().format(w.amount)}
-        <button onclick="confirmWithdraw(${w.id})">✅ Confirm</button>
-        <button onclick="cancelWithdraw(${w.id})">❌ Cancel</button>
-      `
+            <div class="withdraw-info">
+                <b>#${w.id}</b> | user: ${w.user_id}<br />
+                amount: ${new Intl.NumberFormat().format(w.amount)}
+            </div>
+            <div class="withdraw-actions">
+                <button onclick="confirmWithdraw(${w.id})">✅ Confirm</button>
+                <button onclick="cancelWithdraw(${w.id})">❌ Cancel</button>
+            </div>
+            `
+
             list.appendChild(row)
           }
         } catch (e) {
