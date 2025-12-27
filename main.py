@@ -358,63 +358,82 @@ async def verify_page(request):
 
 @routes.get("/admin/withdraws/pending")
 async def get_pending_withdraws(request):
-    token = request.headers.get("X-Admin-Token", "")
-    if token != ADMIN_TOKEN:
-        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        token = request.headers.get("X-Admin-Token", "")
+        if token != ADMIN_TOKEN:
+            return web.json_response({"error": "Unauthorized"}, status=401)
 
-    async with db.pool.acquire() as conn:
-        rows = await conn.fetch(
+        async with db.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, user_id, amount, created_at
+                FROM withdraw_requests
+                WHERE status = 'pending'
+                ORDER BY created_at
             """
-            SELECT id, user_id, amount, created_at
-            FROM withdraw_requests
-            WHERE status = 'pending'
-            ORDER BY created_at
-        """
-        )
+            )
 
-    return web.json_response({"items": [dict(r) for r in rows]})
+        return web.json_response({"items": [dict(r) for r in rows]})
+
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
 
 
 @routes.post("/admin/withdraws/{id}/approved")
 async def approve_withdraw(request):
-    token = request.headers.get("X-Admin-Token", "")
-    if token != ADMIN_TOKEN:
-        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        token = request.headers.get("X-Admin-Token", "")
+        if token != ADMIN_TOKEN:
+            return web.json_response({"error": "Unauthorized"}, status=401)
 
-    wid = int(request.match_info["id"])
+        wid = int(request.match_info["id"])
 
-    async with db.pool.acquire() as conn:
-        await conn.execute(
-            """
-            UPDATE withdraw_requests
-            SET status = 'approved'
-            WHERE id = $1 AND status = 'pending'
-        """,
-            wid,
-        )
+        async with db.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE withdraw_requests
+                SET status = 'paid'
+                WHERE id = $1 AND status = 'pending'
+            """,
+                wid,
+            )
 
-    return web.json_response({"ok": True})
+        return web.json_response({"ok": True})
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
 
 
 @routes.post("/admin/withdraws/{id}/canceled")
 async def cancel_withdraw(request):
-    token = request.headers.get("X-Admin-Token", "")
-    if token != ADMIN_TOKEN:
-        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        token = request.headers.get("X-Admin-Token", "")
+        if token != ADMIN_TOKEN:
+            return web.json_response({"error": "Unauthorized"}, status=401)
 
-    wid = int(request.match_info["id"])
+        wid = int(request.match_info["id"])
 
-    async with db.pool.acquire() as conn:
-        await conn.execute(
-            """
-            UPDATE withdraw_requests
-            SET status = 'canceled'
-            WHERE id = $1 AND status = 'pending'
-        """,
-            wid,
-        )
+        async with db.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE withdraw_requests
+                SET status = 'canceled'
+                WHERE id = $1 AND status = 'pending'
+            """,
+                wid,
+            )
 
-    return web.json_response({"ok": True})
+        return web.json_response({"ok": True})
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
 
 
 @routes.post("/submit")
