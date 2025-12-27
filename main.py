@@ -277,9 +277,9 @@ async def admin_process_withdraws(request):
                 user_id = row["user_id"]
                 amount = float(row["amount"])
 
-                # Mark as approved and set updated_at
+                # Mark as approved
                 await conn.execute(
-                    "UPDATE withdraw_requests SET status = 'approved', updated_at = NOW() WHERE id = $1",
+                    "UPDATE withdraw_requests SET status = 'approved' WHERE id = $1",
                     wid,
                 )
 
