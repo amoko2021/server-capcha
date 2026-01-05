@@ -73,7 +73,7 @@ async def send_telegram_message(
                             {
                                 "text": "Tham gia",
                                 "web_app": {
-                                    "url": "https://t.me/ket_qua_xsmb_bot/xsmb"
+                                    "url": "https://tele-web-app-production-81db.up.railway.app"
                                 },
                             }
                         ]
