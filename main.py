@@ -453,7 +453,7 @@ async def get_pending_withdraws(request):
         async with db.pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT id, user_id, amount, created_at
+                SELECT id, user_id, amount, created_at, bank_info
                 FROM withdraw_requests
                 WHERE status = 'pending'
                 ORDER BY created_at
@@ -467,7 +467,8 @@ async def get_pending_withdraws(request):
                     "id": r["id"],
                     "user_id": r["user_id"],
                     "amount": float(r["amount"]),
-                    "created_at": r["created_at"].isoformat(),  # ✅ FIX
+                    "created_at": r["created_at"].isoformat(),
+                    "bank_info": r["bank_info"] or "N/A",
                 }
             )
 
