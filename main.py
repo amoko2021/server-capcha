@@ -20,7 +20,8 @@ RESULT_URL = os.getenv("RESULT_URL_V2")
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-REWARD_AMOUNT = 50000
+REWARD_AMOUNT = int(os.getenv("REWARD_AMOUNT", "25000"))  # Tiền thưởng trúng số đặc biệt
+LOTO_REWARD_PER_HIT = int(os.getenv("LOTO_REWARD_PER_HIT", "5000"))  # Tiền thưởng mỗi lần trúng lô
 
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
 routes = web.RouteTableDef()
@@ -102,13 +103,21 @@ async def check_xsmb_result_job():
 
                 win_number = result["ĐB"][0][-2:]
 
-                # 3️⃣ thống kê
+                # 2.1️⃣ Xử lý LÔ (LOTO) - đếm số lần xuất hiện của các số 2 chữ số
+                loto_count = {}  # {số_2_chữ_số: số_lần_xuất_hiện}
+                for prize_key in ["ĐB", "G1", "G2", "G3", "G4", "G5", "G6", "G7"]:
+                    for number in result.get(prize_key, []):
+                        last_two = number[-2:]
+                        loto_count[last_two] = loto_count.get(last_two, 0) + 1
+
+                # 3️⃣ thống kê MINIGAME
                 total_players = await conn.fetchval(
                     """
                     SELECT COUNT(*)
                     FROM minigame
                     WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
                           (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND guess_number IS NOT NULL
                     """
                 )
 
@@ -129,12 +138,13 @@ async def check_xsmb_result_job():
                     FROM minigame
                     WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
                           (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND guess_number IS NOT NULL
                       AND guess_number != $1
                     """,
                     win_number,
                 )
 
-                # 4️⃣ cộng tiền + gom message
+                # 4️⃣ cộng tiền MINIGAME + gom message
                 for row in winners:
                     await conn.execute(
                         """
@@ -167,33 +177,88 @@ async def check_xsmb_result_job():
                         )
                     )
 
-                # 5️⃣ gửi channel
-                messages.append(
-                    (
-                        CHANNEL_ID,
-                        f"📢 <b>KẾT QUẢ MINIGAME XSMB ngày {date}</b>\n\n"
-                        f"🎯 <b>Số trúng:</b> {win_number}\n"
-                        f"👥 <b>Tham gia:</b> {total_players}\n"
-                        f"🏆 <b>Trúng:</b> {len(winners)}\n"
-                        f"💰 <b>Thưởng:</b> {REWARD_AMOUNT:,} VNĐ\n\n"
-                        f"🔰 @ket_qua_xsmb_bot",
-                        False,
-                    )
+                # 4.1️⃣ Xử lý LOTO - thống kê và trả thưởng
+                total_loto_players = await conn.fetchval(
+                    """
+                    SELECT COUNT(*)
+                    FROM minigame
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND guess_number_loto IS NOT NULL
+                    """
                 )
 
-                messages.append(
-                    (
-                        -1001783558982,
-                        f"📢 <b>KẾT QUẢ MINIGAME XSMB ngày {date}</b>\n\n"
-                        f"🎯 <b>Số trúng:</b> {win_number}\n"
-                        f"👥 <b>Tham gia:</b> {total_players}\n"
-                        f"🏆 <b>Trúng:</b> {len(winners)}\n"
-                        f"💰 <b>Thưởng:</b> {REWARD_AMOUNT:,} VNĐ\n\n"
-                        f"🔰 @ket_qua_xsmb_bot",
-                        False,
-                    )
+                loto_players = await conn.fetch(
+                    """
+                    SELECT user_id, guess_number_loto
+                    FROM minigame
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND guess_number_loto IS NOT NULL
+                    """
                 )
 
+                loto_winners_count = 0
+                total_loto_payout = 0
+
+                for row in loto_players:
+                    user_loto = row["guess_number_loto"]
+                    hits = loto_count.get(user_loto, 0)
+
+                    if hits > 0:
+                        # Trúng lô
+                        reward = hits * LOTO_REWARD_PER_HIT
+                        loto_winners_count += 1
+                        total_loto_payout += reward
+
+                        await conn.execute(
+                            """
+                            UPDATE users
+                            SET balance = balance + $1
+                            WHERE user_id = $2
+                            """,
+                            reward,
+                            row["user_id"],
+                        )
+
+                        messages.append(
+                            (
+                                row["user_id"],
+                                f"🎊 <b>TRÚNG LÔ!</b>\n\n"
+                                f"🎯 Số lô của bạn: <b>{user_loto}</b>\n"
+                                f"✨ Về <b>{hits} nháy</b>\n"
+                                f"💰 Nhận được <b>{reward:,} VNĐ</b>",
+                                False,
+                            )
+                        )
+                    else:
+                        # Không trúng
+                        messages.append(
+                            (
+                                row["user_id"],
+                                f"😢 <b>Lô không trúng!</b>\n\n"
+                                f"🎯 Số lô của bạn: <b>{user_loto}</b>\n"
+                                f"👉 Chúc may mắn lần sau!",
+                                False,
+                            )
+                        )
+
+                # 5️⃣ gửi channel (bao gồm cả thống kê LOTO)
+                channel_message = (
+                    f"📢 <b>KẾT QUẢ MINIGAME XSMB ngày {date}</b>\n\n"
+                    f"🎯 <b>Số đặc biệt:</b> {win_number}\n"
+                    f"👥 <b>Tham gia:</b> {total_players}\n"
+                    f"🏆 <b>Trúng:</b> {len(winners)}\n"
+                    f"💰 <b>Thưởng:</b> {REWARD_AMOUNT:,} VNĐ\n\n"
+                    f"🎲 <b>LOTO (LÔ):</b>\n"
+                    f"👥 <b>Tham gia:</b> {total_loto_players}\n"
+                    f"🏆 <b>Trúng:</b> {loto_winners_count}\n"
+                    f"💵 <b>Tổng thưởng:</b> {total_loto_payout:,} VNĐ\n\n"
+                    f"🔰 @ket_qua_xsmb_bot"
+                )
+
+                messages.append((CHANNEL_ID, channel_message, False))
+                messages.append((-1001783558982, channel_message, False))
 
                 # 6️⃣ đánh dấu đã xử lý
                 await conn.execute(
