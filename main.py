@@ -569,10 +569,10 @@ async def submit(request):
                 session,
                 uid,
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
-                with_keyboard=False,
-                with_inline_webapp=True,
-                webapp_url=f"https://t.me/ket_qua_xsmb_bot/xsmb",
-                webapp_button_text="🚀 Tham gia",
+                with_keyboard=True,
+                # with_inline_webapp=True,
+                # webapp_url=f"https://t.me/ket_qua_xsmb_bot/xsmb",
+                # webapp_button_text="🚀 Tham gia",
             )
             logging.info(f"Sent verification success message to {uid}")
         logging.info(f"User {uid} verified successfully")
