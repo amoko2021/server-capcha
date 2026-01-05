@@ -84,11 +84,12 @@ async def send_telegram_message(
                 f"{TELEGRAM_API}/sendMessage",
                 json=payload,
                 timeout=10,
-            ):
-                pass
+            ) as resp:
+                response_data = await resp.json()
+                logging.info(f"[SEND RESPONSE] {chat_id}: status={resp.status}, data={response_data}")
 
         except Exception as e:
-            print(f"[SEND FAIL] {chat_id}: {e}")
+            logging.error(f"[SEND FAIL] {chat_id}: {e}")
 
         await asyncio.sleep(0.04)  # chống 429
 
