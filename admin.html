@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Panel - XSMB Bot</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+      }
+
+      .container {
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        padding: 40px;
+        max-width: 500px;
+        width: 100%;
+      }
+
+      h1 {
+        color: #333;
+        margin-bottom: 10px;
+        text-align: center;
+      }
+
+      .subtitle {
+        color: #666;
+        text-align: center;
+        margin-bottom: 30px;
+        font-size: 14px;
+      }
+
+      .job-section {
+        margin-bottom: 30px;
+        padding: 20px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        border-left: 4px solid #667eea;
+      }
+
+      .job-title {
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+
+      .job-description {
+        color: #666;
+        font-size: 14px;
+        margin-bottom: 15px;
+      }
+
+      button {
+        width: 100%;
+        padding: 12px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 5px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+      }
+
+      button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+      }
+
+      button:active {
+        transform: translateY(0);
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .status {
+        margin-top: 15px;
+        padding: 12px;
+        border-radius: 5px;
+        text-align: center;
+        font-size: 14px;
+        display: none;
+      }
+
+      .status.success {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+        display: block;
+      }
+
+      .status.error {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+        display: block;
+      }
+
+      .status.loading {
+        background: #e2e3e5;
+        color: #383d41;
+        border: 1px solid #d6d8db;
+        display: block;
+      }
+
+      .info-box {
+        background: #e7f3ff;
+        border-left: 4px solid #2196f3;
+        padding: 12px;
+        border-radius: 4px;
+        margin-top: 20px;
+        font-size: 12px;
+        color: #1565c0;
+      }
+
+      /* Withdraw list scrollable */
+      #withdrawList {
+        max-height: 260px; /* chiều cao tối đa */
+        overflow-y: auto; /* bật cuộn dọc */
+        margin-top: 10px;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        background: #fff;
+      }
+
+      /* Each withdraw row */
+      .withdraw-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px;
+        border-bottom: 1px solid #f0f0f0;
+        font-size: 14px;
+      }
+
+      .withdraw-row:last-child {
+        border-bottom: none;
+      }
+
+      /* Left info */
+      .withdraw-info {
+        color: #333;
+      }
+
+      /* Action buttons container */
+      .withdraw-actions {
+        display: flex;
+        gap: 6px; /* khoảng cách giữa 2 nút */
+      }
+
+      /* Small buttons */
+      .withdraw-actions button {
+        width: auto;
+        padding: 6px 10px;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🤖 Admin Panel</h1>
+      <p class="subtitle">XSMB Bot Management</p>
+
+      <div class="job-section">
+        <div class="job-title">📊 Check XSMB Result</div>
+        <div class="job-description">
+          Manually trigger the XSMB result checking job. This will check for
+          winners, distribute rewards, and send notifications.
+        </div>
+
+        <div style="margin-bottom: 15px">
+          <label
+            for="dateInput"
+            style="
+              display: block;
+              margin-bottom: 8px;
+              color: #333;
+              font-weight: 500;
+            "
+            >Select Date (optional):</label
+          >
+          <input
+            type="date"
+            id="dateInput"
+            style="
+              width: 100%;
+              padding: 10px;
+              border: 1px solid #ddd;
+              border-radius: 5px;
+              font-size: 14px;
+            "
+          />
+        </div>
+
+        <button id="runJobBtn" onclick="runJob()">Run Job Manually</button>
+        <div id="status" class="status"></div>
+
+        <div style="height: 8px"></div>
+        <button id="processWithdrawsBtn" onclick="loadPendingWithdraws()">
+          Load pending withdraws
+        </button>
+
+        <div id="withdrawStatus"></div>
+        <div id="withdrawList"></div>
+      </div>
+
+      <div class="info-box">
+        ℹ️ The job normally runs every day at 18:45 (6:45 PM) Vietnam Time. Use
+        this button to run it manually outside of the scheduled time.
+      </div>
+    </div>
+
+    <script>
+      // Set default date to today
+      document.getElementById('dateInput').valueAsDate = new Date()
+
+      async function runJob() {
+        const btn = document.getElementById('runJobBtn')
+        const status = document.getElementById('status')
+        const dateInput = document.getElementById('dateInput')
+        const selectedDate = dateInput.value
+
+        btn.disabled = true
+        status.className = 'status loading'
+        status.textContent = '⏳ Running job...'
+
+        try {
+          const payload = {
+            date: selectedDate,
+          }
+
+          const response = await fetch('/admin/run-job', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Admin-Token': '{{token}}',
+            },
+            body: JSON.stringify(payload),
+          })
+
+          let data
+          const ct = response.headers.get('content-type') || ''
+          if (ct.includes('application/json')) {
+            data = await response.json()
+          } else {
+            const text = await response.text()
+            throw new Error(text || 'Server returned non-JSON response')
+          }
+
+          if (response.ok) {
+            status.className = 'status success'
+            status.textContent = '✅ ' + data.message
+            console.log(data)
+          } else {
+            status.className = 'status error'
+            status.textContent = '❌ ' + (data.error || 'Failed to run job')
+          }
+        } catch (error) {
+          status.className = 'status error'
+          status.textContent = '❌ Error: ' + error.message
+        } finally {
+          btn.disabled = false
+        }
+      }
+
+      async function processWithdraws() {
+        const btn = document.getElementById('processWithdrawsBtn')
+        const status = document.getElementById('withdrawStatus')
+        const list = document.getElementById('withdrawList')
+
+        btn.disabled = true
+        status.style.display = 'block'
+        status.className = 'status loading'
+        status.textContent = '⏳ Processing pending withdraw requests...'
+        list.style.display = 'none'
+        list.innerHTML = ''
+
+        try {
+          const resp = await fetch('/admin/process-withdraws', {
+            method: 'POST',
+            headers: { 'X-Admin-Token': '{{token}}' },
+          })
+
+          let data
+          const ct = resp.headers.get('content-type') || ''
+          if (ct.includes('application/json')) {
+            data = await resp.json()
+          } else {
+            const text = await resp.text()
+            throw new Error(text || 'Server returned non-JSON response')
+          }
+
+          if (!resp.ok) {
+            status.className = 'status error'
+            status.textContent =
+              '❌ ' + (data.error || 'Failed to process withdraws')
+            return
+          }
+
+          status.className = 'status success'
+          status.textContent = `✅ Processed ${data.processed_count} withdraw(s)`
+
+          if (data.processed_count > 0) {
+            list.style.display = 'block'
+            for (const r of data.processed) {
+              const row = document.createElement('div')
+              row.style.padding = '6px 4px'
+              row.style.borderBottom = '1px solid #f0f0f0'
+              row.innerHTML = `#${r.id} user:${
+                r.user_id
+              } amount:${new Intl.NumberFormat().format(r.amount)}`
+              list.appendChild(row)
+            }
+          }
+        } catch (err) {
+          status.className = 'status error'
+          status.textContent = '❌ Error: ' + err.message
+        } finally {
+          btn.disabled = false
+        }
+      }
+
+      async function loadPendingWithdraws() {
+        const btn = document.getElementById('processWithdrawsBtn')
+        const status = document.getElementById('withdrawStatus')
+        const list = document.getElementById('withdrawList')
+
+        btn.disabled = true
+        status.textContent = '⏳ Loading pending withdraws...'
+        status.className = 'status loading'
+        list.innerHTML = ''
+
+        try {
+          const resp = await fetch('/admin/withdraws/pending', {
+            headers: { 'X-Admin-Token': '{{token}}' },
+          })
+
+          const data = await resp.json()
+          if (!resp.ok) throw new Error(data.error)
+
+          status.textContent = `Found ${data.items.length} pending withdraw(s)`
+          status.className = 'status success'
+
+          for (const w of data.items) {
+            const row = document.createElement('div')
+            row.style.borderBottom = '1px solid #eee'
+            row.style.padding = '6px'
+
+            row.className = 'withdraw-row'
+            row.innerHTML = `
+            <div class="withdraw-info">
+                <b>#${w.id}</b> | user: ${w.user_id}<br />
+                amount: ${new Intl.NumberFormat().format(w.amount)}
+            </div>
+            <div class="withdraw-actions">
+                <button onclick="confirmWithdraw(${w.id})">✅ Confirm</button>
+                <button onclick="cancelWithdraw(${w.id})">❌ Cancel</button>
+            </div>
+            `
+
+            list.appendChild(row)
+          }
+        } catch (e) {
+          status.textContent = '❌ ' + e.message
+          status.className = 'status error'
+        } finally {
+          btn.disabled = false
+        }
+      }
+
+      async function confirmWithdraw(id) {
+        if (!confirm(`Confirm withdraw #${id}?`)) return
+
+        await updateWithdrawStatus(id, 'approved')
+      }
+
+      async function cancelWithdraw(id) {
+        if (!confirm(`Cancel withdraw #${id}?`)) return
+
+        await updateWithdrawStatus(id, 'canceled')
+      }
+
+      async function updateWithdrawStatus(id, action) {
+        const resp = await fetch(`/admin/withdraws/${id}/${action}`, {
+          method: 'POST',
+          headers: { 'X-Admin-Token': '{{token}}' },
+        })
+
+        const data = await resp.json()
+        if (!resp.ok) {
+          alert(data.error)
+          return
+        }
+
+        alert('✅ Updated successfully')
+        loadPendingWithdraws() // reload list
+      }
+    </script>
+  </body>
+</html>

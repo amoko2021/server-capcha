@@ -17,6 +17,7 @@ SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID"))
 RESULT_URL = os.getenv("RESULT_URL_V2")
+ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "admin123")  # Change this in production!
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -57,7 +58,11 @@ async def send_telegram_message(
 
             if with_keyboard:
                 payload["reply_markup"] = {
-                    "keyboard": [["Tài khoản"], ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"], ["Mời bạn bè nhận thưởng"]],
+                    "keyboard": [
+                        ["Tài khoản"],
+                        ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"],
+                        ["Mời bạn bè nhận thưởng"],
+                    ],
                     "resize_keyboard": True,
                 }
 
@@ -75,8 +80,26 @@ async def send_telegram_message(
 
 
 # ================== CRON JOB ==================
-async def check_xsmb_result_job():
+async def check_xsmb_result_job(target_date=None):
+    """
+    Check XSMB result and distribute rewards.
+
+    Args:
+        target_date: Optional date string in format 'YYYY-MM-DD'.
+                    If None, uses today's date in Vietnam timezone.
+    """
+    from datetime import datetime
+
     messages = []
+
+    # Determine the target date
+    if target_date:
+        try:
+            target_date_obj = datetime.strptime(target_date, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError(f"Invalid date format: {target_date}. Use YYYY-MM-DD")
+    else:
+        target_date_obj = datetime.now(VN_TZ).date()
 
     async with aiohttp.ClientSession() as session:
         async with db.pool.acquire() as conn:
@@ -87,13 +110,14 @@ async def check_xsmb_result_job():
                     """
                     SELECT 1
                     FROM xsmb_result
-                    WHERE result_date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    """
+                    WHERE result_date = $1
+                    """,
+                    target_date_obj,
                 )
                 if exists:
-                    print("[XSMB] Already processed today")
-                    return
+                    raise ValueError(
+                        f"This date ({target_date_obj.strftime('%Y-%m-%d')}) has already been processed!"
+                    )
 
                 # 2️⃣ lấy kết quả
                 result, date = await get_results_json(session)
@@ -115,20 +139,21 @@ async def check_xsmb_result_job():
                     """
                     SELECT COUNT(*)
                     FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number IS NOT NULL
-                    """
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
+                                          AND guess_number IS NOT NULL
+
+                    """,
+                    target_date_obj,
                 )
 
                 winners = await conn.fetch(
                     """
                     SELECT user_id
                     FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number = $1
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
+                      AND guess_number = $2
                     """,
+                    target_date_obj,
                     win_number,
                 )
 
@@ -138,9 +163,9 @@ async def check_xsmb_result_job():
                     FROM minigame
                     WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
                           (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number IS NOT NULL
                       AND guess_number != $1
                     """,
+                    target_date_obj,
                     win_number,
                 )
 
@@ -264,11 +289,9 @@ async def check_xsmb_result_job():
                 await conn.execute(
                     """
                     INSERT INTO xsmb_result (result_date, win_number)
-                    VALUES (
-                        (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-                        $1
-                    )
+                    VALUES ($1, $2)
                     """,
+                    target_date_obj,
                     win_number,
                 )
 
@@ -284,11 +307,111 @@ async def check_xsmb_result_job():
 
 
 # ================== CAPTCHA ==================
+@routes.get("/admin")
+async def admin_page(request):
+    """Serve the admin panel page"""
+    token = request.query.get("token", "")
+
+    if not token or token != ADMIN_TOKEN:
+        return web.Response(text="Unauthorized", status=401)
+
+    with open("admin.html", "r", encoding="utf-8") as f:
+        html = f.read().replace("{{token}}", token)
+
+    return web.Response(text=html, content_type="text/html")
+
+
+@routes.post("/admin/process-withdraws")
+async def admin_process_withdraws(request):
+    """Process pending withdraw requests: mark as 'approved' and set updated_at.
+
+    This endpoint does NOT perform actual payment transfers — it marks requests
+    as processed and notifies users via Telegram. Requires `X-Admin-Token`.
+    """
+    token = request.headers.get("X-Admin-Token", "")
+    if not token or token != ADMIN_TOKEN:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+
+    async with db.pool.acquire() as conn:
+        pending = await conn.fetch(
+            "SELECT id, user_id, amount, status, created_at FROM withdraw_requests WHERE status = 'pending' ORDER BY created_at"
+        )
+
+        processed = []
+        async with conn.transaction():
+            for row in pending:
+                wid = row["id"]
+                user_id = row["user_id"]
+                amount = float(row["amount"])
+
+                # Mark as approved
+                await conn.execute(
+                    "UPDATE withdraw_requests SET status = 'approved' WHERE id = $1",
+                    wid,
+                )
+
+                # Optional: deduct balance or perform other checks here
+                # Notify user via Telegram (best-effort)
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        await send_telegram_message(
+                            session,
+                            user_id,
+                            f"💸 Yêu cầu rút tiền của bạn (# {wid}) đã được duyệt: {amount:,} VNĐ. Chúng tôi sẽ xử lý giao dịch sớm.",
+                        )
+                except Exception:
+                    pass
+
+                processed.append(
+                    {
+                        "id": wid,
+                        "user_id": user_id,
+                        "amount": amount,
+                    }
+                )
+
+    return web.json_response(
+        {
+            "processed_count": len(processed),
+            "processed": processed,
+        }
+    )
+
+
+@routes.post("/admin/run-job")
+async def admin_run_job(request):
+    """Manually trigger the XSMB result checking job"""
+    token = request.headers.get("X-Admin-Token", "")
+
+    if not token or token != ADMIN_TOKEN:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+
+    try:
+        data = await request.json()
+        target_date = data.get("date")
+
+        logging.info(f"[ADMIN] Manual job triggered for date: {target_date}")
+        await check_xsmb_result_job(target_date=target_date)
+        return web.json_response({"message": "Job executed successfully!"}, status=200)
+    except ValueError as e:
+        error_msg = str(e)
+        # Check if it's an "already processed" error or date format error
+        if "already been processed" in error_msg:
+            logging.warning(f"[ADMIN] {error_msg}")
+            return web.json_response({"error": error_msg}, status=409)
+        else:
+            logging.error(f"[ADMIN] Invalid date format: {error_msg}")
+            return web.json_response({"error": error_msg}, status=400)
+    except Exception as e:
+        logging.error(f"[ADMIN] Job execution failed: {e}")
+        return web.json_response({"error": f"Job failed: {str(e)}"}, status=500)
+
+
 @routes.get("/verify")
 async def verify_page(request):
     uid = request.query["uid"]
     token = request.query["token"]
-    invite_id = request.query['invite_id']
+    invite_id = request.query["invite_id"]
 
     stored = await db.get_pending_token(int(uid))
     if stored != token:
@@ -298,6 +421,97 @@ async def verify_page(request):
         html = f.read().replace("{{uid}}", uid).replace("{{token}}", token)
 
     return web.Response(text=html, content_type="text/html")
+
+
+@routes.get("/admin/withdraws/pending")
+async def get_pending_withdraws(request):
+    try:
+        token = request.headers.get("X-Admin-Token", "")
+        if token != ADMIN_TOKEN:
+            return web.json_response({"error": "Unauthorized"}, status=401)
+
+        async with db.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, user_id, amount, created_at
+                FROM withdraw_requests
+                WHERE status = 'pending'
+                ORDER BY created_at
+                """
+            )
+
+        items = []
+        for r in rows:
+            items.append(
+                {
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "amount": float(r["amount"]),
+                    "created_at": r["created_at"].isoformat(),  # ✅ FIX
+                }
+            )
+
+        return web.json_response({"items": items})
+
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
+
+
+@routes.post("/admin/withdraws/{id}/approved")
+async def approve_withdraw(request):
+    try:
+        token = request.headers.get("X-Admin-Token", "")
+        if token != ADMIN_TOKEN:
+            return web.json_response({"error": "Unauthorized"}, status=401)
+
+        wid = int(request.match_info["id"])
+
+        async with db.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE withdraw_requests
+                SET status = 'paid'
+                WHERE id = $1 AND status = 'pending'
+            """,
+                wid,
+            )
+
+        return web.json_response({"ok": True})
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
+
+
+@routes.post("/admin/withdraws/{id}/canceled")
+async def cancel_withdraw(request):
+    try:
+        token = request.headers.get("X-Admin-Token", "")
+        if token != ADMIN_TOKEN:
+            return web.json_response({"error": "Unauthorized"}, status=401)
+
+        wid = int(request.match_info["id"])
+
+        async with db.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE withdraw_requests
+                SET status = 'canceled'
+                WHERE id = $1 AND status = 'pending'
+            """,
+                wid,
+            )
+
+        return web.json_response({"ok": True})
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
 
 
 @routes.post("/submit")
