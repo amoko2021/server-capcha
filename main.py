@@ -63,7 +63,6 @@ async def send_telegram_message(
                         ["Tài khoản"],
                         ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"],
                         ["Mời bạn bè nhận thưởng"],
-                        [{"text": "Tham gia", "web_app": {"url": "https://t.me/ket_qua_xsmb_bot/xsmb"}}],
                     ],
                     "resize_keyboard": True,
                 }
