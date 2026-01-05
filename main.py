@@ -65,6 +65,7 @@ async def send_telegram_message(
                         ["Tài khoản"],
                         ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"],
                         ["Mời bạn bè nhận thưởng"],
+                        [{"text": "Tham gia", "web_app": {"url": "https://t.me/ket_qua_xsmb_bot/xsmb"}}],
                     ],
                     "resize_keyboard": True,
                 }
@@ -569,9 +570,7 @@ async def submit(request):
                 session,
                 uid,
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
-                with_inline_webapp=True,
-                webapp_url="https://t.me/ket_qua_xsmb_bot/xsmb",
-                webapp_button_text="Tham gia",
+                with_keyboard=True
             )
             logging.info(f"Sent verification success message to {uid}")
         logging.info(f"User {uid} verified successfully")
