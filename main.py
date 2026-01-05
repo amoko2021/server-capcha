@@ -47,6 +47,9 @@ async def send_telegram_message(
     chat_id: int,
     text: str,
     with_keyboard: bool = False,
+    with_inline_webapp: bool = False,
+    webapp_url: str = None,
+    webapp_button_text: str = "🎮 Mở Web App",
 ):
     async with SEND_SEM:
         try:
@@ -64,6 +67,17 @@ async def send_telegram_message(
                         ["Mời bạn bè nhận thưởng"],
                     ],
                     "resize_keyboard": True,
+                }
+            elif with_inline_webapp and webapp_url:
+                payload["reply_markup"] = {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": webapp_button_text,
+                                "web_app": {"url": webapp_url}
+                            }
+                        ]
+                    ]
                 }
 
             async with session.post(
@@ -555,7 +569,10 @@ async def submit(request):
                 session,
                 uid,
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
-                with_keyboard=True,
+                with_keyboard=False,
+                with_inline_webapp=True,
+                webapp_url=f"https://t.me/ket_qua_xsmb_bot/xsmb",
+                webapp_button_text="🚀 Tham gia",
             )
             logging.info(f"Sent verification success message to {uid}")
         logging.info(f"User {uid} verified successfully")
