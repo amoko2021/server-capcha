@@ -171,9 +171,127 @@
         padding: 6px 10px;
         font-size: 13px;
       }
+
+      /* Modal styles */
+      .modal {
+        display: none;
+        position: fixed;
+        z-index: 1000;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        justify-content: center;
+        align-items: center;
+      }
+
+      .modal.show {
+        display: flex;
+      }
+
+      .modal-content {
+        background: white;
+        padding: 30px;
+        border-radius: 10px;
+        max-width: 500px;
+        width: 90%;
+        box-shadow: 0 5px 30px rgba(0, 0, 0, 0.3);
+      }
+
+      .modal-header {
+        font-size: 20px;
+        font-weight: bold;
+        margin-bottom: 20px;
+        color: #333;
+        border-bottom: 2px solid #667eea;
+        padding-bottom: 10px;
+      }
+
+      .modal-body {
+        margin-bottom: 20px;
+      }
+
+      .modal-info {
+        margin: 10px 0;
+        padding: 10px;
+        background: #f8f9fa;
+        border-radius: 5px;
+        font-size: 14px;
+      }
+
+      .modal-info label {
+        font-weight: 600;
+        color: #555;
+        display: block;
+        margin-bottom: 5px;
+      }
+
+      .modal-info .value {
+        color: #333;
+        font-size: 15px;
+      }
+
+      .bank-info-highlight {
+        background: #e7f3ff;
+        border-left: 4px solid #2196f3;
+        padding: 12px;
+        margin-top: 10px;
+        border-radius: 4px;
+      }
+
+      .modal-close {
+        background: #6c757d;
+        margin-top: 10px;
+      }
+
+      .modal-close:hover {
+        background: #5a6268;
+      }
+
+      .withdraw-row:hover {
+        background: #f8f9fa;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
+    <!-- Modal for bank info -->
+    <div id="bankInfoModal" class="modal" onclick="closeModal(event)">
+      <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header">💳 Thông tin rút tiền</div>
+        <div class="modal-body">
+          <div class="modal-info">
+            <label>ID yêu cầu:</label>
+            <div class="value" id="modalId">-</div>
+          </div>
+          <div class="modal-info">
+            <label>User ID:</label>
+            <div class="value" id="modalUserId">-</div>
+          </div>
+          <div class="modal-info">
+            <label>Số tiền:</label>
+            <div class="value" id="modalAmount">-</div>
+          </div>
+          <div class="modal-info">
+            <label>Ngày tạo:</label>
+            <div class="value" id="modalCreatedAt">-</div>
+          </div>
+          <div class="modal-info bank-info-highlight">
+            <label>🏦 Thông tin ngân hàng:</label>
+            <div
+              class="value"
+              id="modalBankInfo"
+              style="font-weight: 600; color: #2196f3"
+            >
+              -
+            </div>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeModal()">Đóng</button>
+      </div>
+    </div>
+
     <div class="container">
       <h1>🤖 Admin Panel</h1>
       <p class="subtitle">XSMB Bot Management</p>
@@ -365,13 +483,21 @@
 
             row.className = 'withdraw-row'
             row.innerHTML = `
-            <div class="withdraw-info">
+            <div class="withdraw-info" onclick="showBankInfo(${w.id}, ${
+              w.user_id
+            }, ${w.amount}, '${w.created_at}', '${w.bank_info}')">
                 <b>#${w.id}</b> | user: ${w.user_id}<br />
-                amount: ${new Intl.NumberFormat().format(w.amount)}
+                amount: ${new Intl.NumberFormat().format(
+                  w.amount
+                )} | 🏦 Click để xem
             </div>
             <div class="withdraw-actions">
-                <button onclick="confirmWithdraw(${w.id})">✅ Confirm</button>
-                <button onclick="cancelWithdraw(${w.id})">❌ Cancel</button>
+                <button onclick="event.stopPropagation(); confirmWithdraw(${
+                  w.id
+                })">✅ Confirm</button>
+                <button onclick="event.stopPropagation(); cancelWithdraw(${
+                  w.id
+                })">❌ Cancel</button>
             </div>
             `
 
@@ -382,6 +508,30 @@
           status.className = 'status error'
         } finally {
           btn.disabled = false
+        }
+      }
+
+      function showBankInfo(id, userId, amount, createdAt, bankInfo) {
+        document.getElementById('modalId').textContent = '#' + id
+        document.getElementById('modalUserId').textContent = userId
+        document.getElementById('modalAmount').textContent =
+          new Intl.NumberFormat('vi-VN').format(amount) + ' VNĐ'
+        document.getElementById('modalCreatedAt').textContent = new Date(
+          createdAt
+        ).toLocaleString('vi-VN')
+        document.getElementById('modalBankInfo').textContent =
+          bankInfo || 'Chưa có thông tin'
+
+        document.getElementById('bankInfoModal').classList.add('show')
+      }
+
+      function closeModal(event) {
+        if (
+          !event ||
+          event.target.id === 'bankInfoModal' ||
+          event.target.classList.contains('modal-close')
+        ) {
+          document.getElementById('bankInfoModal').classList.remove('show')
         }
       }
 

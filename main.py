@@ -21,8 +21,12 @@ ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "admin123")  # Change this in production!
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-REWARD_AMOUNT = int(os.getenv("REWARD_AMOUNT", "25000"))  # Tiền thưởng trúng số đặc biệt
-LOTO_REWARD_PER_HIT = int(os.getenv("LOTO_REWARD_PER_HIT", "5000"))  # Tiền thưởng mỗi lần trúng lô
+REWARD_AMOUNT = int(
+    os.getenv("REWARD_AMOUNT", "25000")
+)  # Tiền thưởng trúng số đặc biệt
+LOTO_REWARD_PER_HIT = int(
+    os.getenv("LOTO_REWARD_PER_HIT", "5000")
+)  # Tiền thưởng mỗi lần trúng lô
 
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
 routes = web.RouteTableDef()
@@ -86,7 +90,9 @@ async def send_telegram_message(
                 timeout=10,
             ) as resp:
                 response_data = await resp.json()
-                logging.info(f"[SEND RESPONSE] {chat_id}: status={resp.status}, data={response_data}")
+                logging.info(
+                    f"[SEND RESPONSE] {chat_id}: status={resp.status}, data={response_data}"
+                )
 
         except Exception as e:
             logging.error(f"[SEND FAIL] {chat_id}: {e}")
@@ -176,9 +182,8 @@ async def check_xsmb_result_job(target_date=None):
                     """
                     SELECT user_id
                     FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number != $1
+                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
+                      AND guess_number != $2
                     """,
                     target_date_obj,
                     win_number,
@@ -448,7 +453,7 @@ async def get_pending_withdraws(request):
         async with db.pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT id, user_id, amount, created_at
+                SELECT id, user_id, amount, created_at, bank_info
                 FROM withdraw_requests
                 WHERE status = 'pending'
                 ORDER BY created_at
@@ -462,7 +467,8 @@ async def get_pending_withdraws(request):
                     "id": r["id"],
                     "user_id": r["user_id"],
                     "amount": float(r["amount"]),
-                    "created_at": r["created_at"].isoformat(),  # ✅ FIX
+                    "created_at": r["created_at"].isoformat(),
+                    "bank_info": r["bank_info"] or "N/A",
                 }
             )
 
@@ -631,7 +637,7 @@ async def submit(request):
                 session,
                 uid,
                 "✅ <b>Xác thực thành công!</b>\nBạn có thể quay lại bot.",
-                with_inline_webapp=True
+                with_inline_webapp=True,
             )
             logging.info(f"Sent verification success message to {uid}")
         logging.info(f"User {uid} verified successfully")
