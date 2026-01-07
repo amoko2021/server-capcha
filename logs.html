@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Logs Viewer - XSMB Bot</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        padding: 30px;
+      }
+
+      h1 {
+        color: #333;
+        margin-bottom: 10px;
+        text-align: center;
+      }
+
+      .subtitle {
+        color: #666;
+        text-align: center;
+        margin-bottom: 30px;
+        font-size: 14px;
+      }
+
+      .controls {
+        display: flex;
+        gap: 15px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .control-group {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+
+      label {
+        font-weight: 600;
+        color: #555;
+      }
+
+      select, input {
+        padding: 8px 12px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        font-size: 14px;
+      }
+
+      button {
+        padding: 8px 20px;
+        background: #667eea;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: background 0.3s;
+      }
+
+      button:hover {
+        background: #5568d3;
+      }
+
+      button:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 15px;
+        margin-bottom: 20px;
+      }
+
+      .stat-card {
+        padding: 15px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        text-align: center;
+      }
+
+      .stat-label {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 5px;
+      }
+
+      .stat-value {
+        font-size: 24px;
+        font-weight: bold;
+        color: #333;
+      }
+
+      .stat-card.error { border-left: 4px solid #dc3545; }
+      .stat-card.warn { border-left: 4px solid #ffc107; }
+      .stat-card.info { border-left: 4px solid #17a2b8; }
+      .stat-card.debug { border-left: 4px solid #6c757d; }
+
+      .table-container {
+        overflow-x: auto;
+        border-radius: 8px;
+        border: 1px solid #ddd;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+      }
+
+      thead {
+        background: #f8f9fa;
+        position: sticky;
+        top: 0;
+      }
+
+      th {
+        padding: 12px;
+        text-align: left;
+        font-weight: 600;
+        color: #333;
+        border-bottom: 2px solid #dee2e6;
+      }
+
+      td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #dee2e6;
+        vertical-align: top;
+      }
+
+      tr:hover {
+        background: #f8f9fa;
+      }
+
+      .level-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+
+      .level-ERROR {
+        background: #dc3545;
+        color: white;
+      }
+
+      .level-WARN {
+        background: #ffc107;
+        color: #333;
+      }
+
+      .level-INFO {
+        background: #17a2b8;
+        color: white;
+      }
+
+      .level-DEBUG {
+        background: #6c757d;
+        color: white;
+      }
+
+      .message-cell {
+        max-width: 400px;
+        word-wrap: break-word;
+      }
+
+      .error-details {
+        font-size: 12px;
+        color: #666;
+        margin-top: 5px;
+      }
+
+      .expand-btn {
+        background: none;
+        border: none;
+        color: #667eea;
+        cursor: pointer;
+        padding: 0;
+        font-size: 12px;
+        text-decoration: underline;
+      }
+
+      .expand-btn:hover {
+        color: #5568d3;
+      }
+
+      .expanded-content {
+        margin-top: 10px;
+        padding: 10px;
+        background: #f8f9fa;
+        border-radius: 5px;
+        font-family: 'Courier New', monospace;
+        font-size: 12px;
+        max-height: 300px;
+        overflow-y: auto;
+      }
+
+      .loading {
+        text-align: center;
+        padding: 40px;
+        color: #666;
+      }
+
+      .error-message {
+        padding: 15px;
+        background: #f8d7da;
+        color: #721c24;
+        border-radius: 5px;
+        margin-bottom: 20px;
+      }
+
+      .pagination {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        margin-top: 20px;
+      }
+
+      .pagination button {
+        min-width: 80px;
+      }
+
+      .page-info {
+        color: #666;
+        font-size: 14px;
+      }
+
+      pre {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      .json-viewer {
+        background: #282c34;
+        color: #abb2bf;
+        padding: 10px;
+        border-radius: 5px;
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>📊 Logs Viewer</h1>
+      <p class="subtitle">Xem và phân tích logs hệ thống</p>
+
+      <div class="controls">
+        <div class="control-group">
+          <label for="levelFilter">Level:</label>
+          <select id="levelFilter">
+            <option value="">Tất cả</option>
+            <option value="ERROR">ERROR</option>
+            <option value="WARN">WARN</option>
+            <option value="INFO">INFO</option>
+            <option value="DEBUG">DEBUG</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="limit">Số dòng:</label>
+          <select id="limit">
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="200">200</option>
+            <option value="500">500</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="searchText">Tìm kiếm:</label>
+          <input type="text" id="searchText" placeholder="Tìm trong message..." />
+        </div>
+
+        <button onclick="loadLogs()">🔄 Tải lại</button>
+        <button onclick="autoRefresh()">⏱️ Auto Refresh (5s)</button>
+        <button onclick="clearLogs()" style="background: #dc3545;">🗑️ Xóa logs cũ</button>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div id="error-container"></div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 50px">#</th>
+              <th style="width: 100px">Level</th>
+              <th style="width: 160px">Thời gian</th>
+              <th>Message</th>
+              <th style="width: 150px">Error Name</th>
+              <th style="width: 100px">Chi tiết</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody">
+            <tr>
+              <td colspan="6" class="loading">Đang tải logs...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination">
+        <button onclick="changePage(-1)" id="prevBtn">◀ Trước</button>
+        <span class="page-info" id="pageInfo">Trang 1</span>
+        <button onclick="changePage(1)" id="nextBtn">Sau ▶</button>
+      </div>
+    </div>
+
+    <script>
+      let currentPage = 1;
+      let autoRefreshInterval = null;
+      let allLogs = [];
+
+      async function loadLogs() {
+        const level = document.getElementById('levelFilter').value;
+        const limit = document.getElementById('limit').value;
+        const search = document.getElementById('searchText').value;
+
+        try {
+          const params = new URLSearchParams({
+            limit: limit,
+            offset: (currentPage - 1) * parseInt(limit)
+          });
+
+          if (level) params.append('level', level);
+          if (search) params.append('search', search);
+
+          const response = await fetch(`/api/logs?${params}`);
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.error || 'Lỗi khi tải logs');
+          }
+
+          allLogs = data.logs;
+          displayLogs(data.logs);
+          updateStats(data.stats);
+          updatePagination(data.total, parseInt(limit));
+
+          // Clear error message if success
+          document.getElementById('error-container').innerHTML = '';
+
+        } catch (error) {
+          console.error('Error loading logs:', error);
+          document.getElementById('error-container').innerHTML = `
+            <div class="error-message">
+              ❌ Lỗi: ${error.message}
+            </div>
+          `;
+        }
+      }
+
+      function displayLogs(logs) {
+        const tbody = document.getElementById('logs-tbody');
+
+        if (logs.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="loading">Không có logs nào</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = logs.map((log, index) => {
+          const time = new Date(log.created_at).toLocaleString('vi-VN');
+          const hasError = log.error_name || log.error_message || log.error_stack;
+
+          return `
+            <tr>
+              <td>${log.id}</td>
+              <td>
+                <span class="level-badge level-${log.level}">${log.level}</span>
+              </td>
+              <td>${time}</td>
+              <td class="message-cell">
+                ${log.message}
+                ${hasError ? `
+                  <div class="error-details">
+                    ${log.error_name ? `<strong>${log.error_name}</strong><br>` : ''}
+                    ${log.error_message ? log.error_message : ''}
+                  </div>
+                ` : ''}
+              </td>
+              <td>${log.error_name || '-'}</td>
+              <td>
+                ${hasError || log.context || log.user_info || log.device_info ? `
+                  <button class="expand-btn" onclick="toggleDetails(${index})">
+                    <span id="toggle-${index}">▼ Xem</span>
+                  </button>
+                  <div id="details-${index}" style="display: none;" class="expanded-content">
+                    ${log.error_stack ? `<strong>Stack Trace:</strong><pre>${log.error_stack}</pre>` : ''}
+                    ${log.error_code ? `<strong>Error Code:</strong> ${log.error_code}<br>` : ''}
+                    ${log.context ? `<strong>Context:</strong><div class="json-viewer">${JSON.stringify(log.context, null, 2)}</div>` : ''}
+                    ${log.user_info ? `<strong>User Info:</strong><div class="json-viewer">${JSON.stringify(log.user_info, null, 2)}</div>` : ''}
+                    ${log.device_info ? `<strong>Device Info:</strong><div class="json-viewer">${JSON.stringify(log.device_info, null, 2)}</div>` : ''}
+                    ${log.error_config ? `<strong>Config:</strong><div class="json-viewer">${JSON.stringify(log.error_config, null, 2)}</div>` : ''}
+                    ${log.error_response ? `<strong>Response:</strong><div class="json-viewer">${JSON.stringify(log.error_response, null, 2)}</div>` : ''}
+                  </div>
+                ` : '-'}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function toggleDetails(index) {
+        const details = document.getElementById(`details-${index}`);
+        const toggle = document.getElementById(`toggle-${index}`);
+
+        if (details.style.display === 'none') {
+          details.style.display = 'block';
+          toggle.textContent = '▲ Ẩn';
+        } else {
+          details.style.display = 'none';
+          toggle.textContent = '▼ Xem';
+        }
+      }
+
+      function updateStats(stats) {
+        const statsDiv = document.getElementById('stats');
+        statsDiv.innerHTML = `
+          <div class="stat-card error">
+            <div class="stat-label">Errors</div>
+            <div class="stat-value">${stats.ERROR || 0}</div>
+          </div>
+          <div class="stat-card warn">
+            <div class="stat-label">Warnings</div>
+            <div class="stat-value">${stats.WARN || 0}</div>
+          </div>
+          <div class="stat-card info">
+            <div class="stat-label">Info</div>
+            <div class="stat-value">${stats.INFO || 0}</div>
+          </div>
+          <div class="stat-card debug">
+            <div class="stat-label">Debug</div>
+            <div class="stat-value">${stats.DEBUG || 0}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total</div>
+            <div class="stat-value">${stats.total || 0}</div>
+          </div>
+        `;
+      }
+
+      function updatePagination(total, limit) {
+        const totalPages = Math.ceil(total / limit);
+        document.getElementById('pageInfo').textContent = `Trang ${currentPage} / ${totalPages}`;
+        document.getElementById('prevBtn').disabled = currentPage === 1;
+        document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+      }
+
+      function changePage(delta) {
+        currentPage += delta;
+        if (currentPage < 1) currentPage = 1;
+        loadLogs();
+      }
+
+      function autoRefresh() {
+        if (autoRefreshInterval) {
+          clearInterval(autoRefreshInterval);
+          autoRefreshInterval = null;
+          alert('Auto refresh đã tắt');
+        } else {
+          autoRefreshInterval = setInterval(loadLogs, 5000);
+          alert('Auto refresh đã bật (5 giây)');
+          loadLogs();
+        }
+      }
+
+      async function clearLogs() {
+        if (!confirm('Bạn có chắc muốn xóa tất cả logs cũ hơn 7 ngày?')) {
+          return;
+        }
+
+        try {
+          const response = await fetch('/api/logs/clear', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+
+          const data = await response.json();
+
+          if (response.ok) {
+            alert(`✅ Đã xóa ${data.deleted} logs`);
+            loadLogs();
+          } else {
+            throw new Error(data.error || 'Lỗi khi xóa logs');
+          }
+        } catch (error) {
+          alert(`❌ Lỗi: ${error.message}`);
+        }
+      }
+
+      // Event listeners
+      document.getElementById('levelFilter').addEventListener('change', () => {
+        currentPage = 1;
+        loadLogs();
+      });
+
+      document.getElementById('limit').addEventListener('change', () => {
+        currentPage = 1;
+        loadLogs();
+      });
+
+      document.getElementById('searchText').addEventListener('input', debounce(() => {
+        currentPage = 1;
+        loadLogs();
+      }, 500));
+
+      function debounce(func, wait) {
+        let timeout;
+        return function(...args) {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => func.apply(this, args), wait);
+        };
+      }
+
+      // Load logs on page load
+      window.onload = loadLogs;
+    </script>
+  </body>
+</html>

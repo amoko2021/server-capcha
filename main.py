@@ -529,6 +529,67 @@ async def cancel_withdraw(request):
         return web.json_response({"error": str(e)}, status=500)
 
 
+@routes.get("/logs")
+async def serve_logs_page(request):
+    """Serve the logs viewer HTML page"""
+    with open("logs.html", "r", encoding="utf-8") as f:
+        html = f.read()
+    return web.Response(text=html, content_type="text/html")
+
+
+@routes.get("/api/logs")
+async def get_logs(request):
+    """API endpoint to get logs with filtering and pagination"""
+    try:
+        # Get query parameters
+        level = request.query.get("level")
+        limit = int(request.query.get("limit", 100))
+        offset = int(request.query.get("offset", 0))
+        search = request.query.get("search")
+
+        # Validate limit
+        if limit > 1000:
+            limit = 1000
+
+        # Get logs from database
+        result = await db.get_logs(level=level, limit=limit, offset=offset, search=search)
+
+        # Convert datetime objects to ISO format strings
+        for log in result['logs']:
+            if log.get('created_at'):
+                log['created_at'] = log['created_at'].isoformat()
+
+        return web.json_response(result)
+
+    except Exception as e:
+        logging.error(f"Error fetching logs: {e}")
+        return web.json_response(
+            {"error": str(e)},
+            status=500
+        )
+
+
+@routes.post("/api/logs/clear")
+async def clear_logs(request):
+    """API endpoint to clear old logs"""
+    try:
+        days = 7  # Delete logs older than 7 days
+        deleted = await db.clear_old_logs(days=days)
+
+        return web.json_response({
+            "success": True,
+            "deleted": deleted,
+            "message": f"Deleted {deleted} logs older than {days} days"
+        })
+
+    except Exception as e:
+        logging.error(f"Error clearing logs: {e}")
+        return web.json_response(
+            {"error": str(e)},
+            status=500
+        )
+
+
 @routes.post("/submit")
 async def submit(request):
     data = await request.post()

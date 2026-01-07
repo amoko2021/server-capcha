@@ -157,5 +157,100 @@ class Database:
                     user_id,
                 )            
 
+    # ================== LOGS METHODS ==================
+    async def get_logs(self, level=None, limit=100, offset=0, search=None):
+        """Get logs with optional filtering"""
+        async with self.pool.acquire() as conn:
+            # Build query
+            conditions = []
+            params = []
+            param_count = 1
+
+            if level:
+                conditions.append(f"level = ${param_count}")
+                params.append(level)
+                param_count += 1
+
+            if search:
+                conditions.append(f"message ILIKE ${param_count}")
+                params.append(f"%{search}%")
+                param_count += 1
+
+            where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
+
+            # Get total count
+            total = await conn.fetchval(
+                f"SELECT COUNT(*) FROM logs {where_clause}",
+                *params
+            )
+
+            # Get logs
+            logs = await conn.fetch(
+                f"""
+                SELECT * FROM logs
+                {where_clause}
+                ORDER BY created_at DESC, id DESC
+                LIMIT ${param_count} OFFSET ${param_count + 1}
+                """,
+                *params,
+                limit,
+                offset
+            )
+
+            # Get stats
+            stats = await conn.fetch(
+                "SELECT level, COUNT(*) as count FROM logs GROUP BY level"
+            )
+
+            stats_dict = {row['level']: row['count'] for row in stats}
+            stats_dict['total'] = total
+
+            return {
+                'logs': [dict(row) for row in logs],
+                'total': total,
+                'stats': stats_dict
+            }
+
+    async def clear_old_logs(self, days=7):
+        """Delete logs older than specified days"""
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                """
+                DELETE FROM logs
+                WHERE created_at < NOW() - INTERVAL '%s days'
+                """ % days
+            )
+            # Extract number of deleted rows from result string like "DELETE 123"
+            deleted_count = int(result.split()[-1]) if result.split()[-1].isdigit() else 0
+            return deleted_count
+
+    async def insert_log(self, level, message, error_name=None, error_message=None,
+                        error_stack=None, error_code=None, error_config=None,
+                        error_response=None, context=None, user_info=None,
+                        device_info=None):
+        """Insert a new log entry"""
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO logs (
+                    level, message, error_name, error_message, error_stack,
+                    error_code, error_config, error_response, context,
+                    user_info, device_info
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                """,
+                level,
+                message,
+                error_name,
+                error_message,
+                error_stack,
+                error_code,
+                error_config,
+                error_response,
+                context,
+                user_info,
+                device_info
+            )
+
 
 db = Database()
