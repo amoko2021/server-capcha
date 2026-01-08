@@ -642,7 +642,9 @@ async def submit(request):
             logging.info(f"Sent verification success message to {uid}")
         logging.info(f"User {uid} verified successfully")
 
-        return web.Response(text="Xác thực thành công!")
+        with open("success.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        return web.Response(text=html, content_type='text/html')
 
     return web.Response(text="Xác thực thất bại!")
 
