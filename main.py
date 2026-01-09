@@ -16,6 +16,7 @@ logging.basicConfig(
 SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID"))
+SUB_CHANNEL_ID = int(os.getenv("SUB_CHANNEL_ID", "-1001783558982"))
 RESULT_URL = os.getenv("RESULT_URL_V2")
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "admin123")  # Change this in production!
 
@@ -303,7 +304,7 @@ async def check_xsmb_result_job(target_date=None):
                 )
 
                 messages.append((CHANNEL_ID, channel_message, False))
-                messages.append((-1001783558982, channel_message, False))
+                messages.append((SUB_CHANNEL_ID, channel_message, False))
 
                 # 6️⃣ đánh dấu đã xử lý
                 await conn.execute(
