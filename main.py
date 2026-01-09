@@ -616,21 +616,21 @@ async def submit(request):
 
     if result.get("success"):
         await db.set_verified(uid)
-        invite = await db.get_invite(uid)
+        # invite = await db.get_invite(uid)
 
-        if invite and not invite["rewarded"]:
-            inviter_id = invite["inviter_user_id"]
+        # if invite and not invite["rewarded"]:
+        #     inviter_id = invite["inviter_user_id"]
 
-            if inviter_id != uid:
-                await db.add_balance(inviter_id, 1000)
-                await db.mark_invite_rewarded(uid)
-                async with aiohttp.ClientSession() as session:
-                    await send_telegram_message(
-                        session,
-                        inviter_id,
-                        f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
-                    )
-                logging.info(f"Inviter {inviter_id} rewarded for inviting {uid}")
+        #     if inviter_id != uid:
+        #         await db.add_balance(inviter_id, 1000)
+        #         await db.mark_invite_rewarded(uid)
+        #         async with aiohttp.ClientSession() as session:
+        #             await send_telegram_message(
+        #                 session,
+        #                 inviter_id,
+        #                 f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
+        #             )
+        #         logging.info(f"Inviter {inviter_id} rewarded for inviting {uid}")
 
         async with aiohttp.ClientSession() as session:
             await send_telegram_message(
