@@ -170,7 +170,7 @@ async def check_xsmb_result_job(target_date=None):
 
                 winners = await conn.fetch(
                     """
-                    SELECT user_id
+                    SELECT user_id, guess_number
                     FROM minigame
                     WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
                       AND guess_number = $2
@@ -181,7 +181,7 @@ async def check_xsmb_result_job(target_date=None):
 
                 losers = await conn.fetch(
                     """
-                    SELECT user_id
+                    SELECT user_id, guess_number
                     FROM minigame
                     WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
                       AND guess_number != $2
@@ -206,6 +206,7 @@ async def check_xsmb_result_job(target_date=None):
                         (
                             row["user_id"],
                             f"🎉 <b>CHÚC MỪNG BẠN!</b>\n\n"
+                            f"🎯 Số bạn đoán: <b>{row['guess_number']}</b>\n"
                             f"🎯 Số trúng: <b>{win_number}</b>\n"
                             f"💰 Nhận được <b>{REWARD_AMOUNT:,} VNĐ</b>",
                             False,
@@ -217,6 +218,7 @@ async def check_xsmb_result_job(target_date=None):
                         (
                             row["user_id"],
                             f"😢 <b>Rất tiếc!</b>\n\n"
+                            f"🎯 Số bạn đoán: <b>{row['guess_number']}</b>\n"
                             f"🎯 Số trúng hôm nay: <b>{win_number}</b>\n"
                             f"👉 Hẹn may mắn ngày mai!",
                             False,
