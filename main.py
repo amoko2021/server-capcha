@@ -3,8 +3,6 @@ import aiohttp
 import asyncio
 from database import db
 import os
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from zoneinfo import ZoneInfo
 import logging
 
 logging.basicConfig(
@@ -21,7 +19,6 @@ RESULT_URL = os.getenv("RESULT_URL_V2")
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "admin123")  # Change this in production!
 
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
-VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 REWARD_AMOUNT = int(
     os.getenv("REWARD_AMOUNT", "25000")
 )  # Tiền thưởng trúng số đặc biệt
@@ -101,234 +98,6 @@ async def send_telegram_message(
         await asyncio.sleep(0.04)  # chống 429
 
 
-# ================== CRON JOB ==================
-async def check_xsmb_result_job(target_date=None):
-    """
-    Check XSMB result and distribute rewards.
-
-    Args:
-        target_date: Optional date string in format 'YYYY-MM-DD'.
-                    If None, uses today's date in Vietnam timezone.
-    """
-    from datetime import datetime
-
-    messages = []
-
-    # Determine the target date
-    if target_date:
-        try:
-            target_date_obj = datetime.strptime(target_date, "%Y-%m-%d").date()
-        except ValueError:
-            raise ValueError(f"Invalid date format: {target_date}. Use YYYY-MM-DD")
-    else:
-        target_date_obj = datetime.now(VN_TZ).date()
-
-    async with aiohttp.ClientSession() as session:
-        async with db.pool.acquire() as conn:
-            async with conn.transaction():
-
-                # 1️⃣ tránh chạy 2 lần / ngày
-                exists = await conn.fetchval(
-                    """
-                    SELECT 1
-                    FROM xsmb_result
-                    WHERE result_date = $1
-                    """,
-                    target_date_obj,
-                )
-                if exists:
-                    raise ValueError(
-                        f"This date ({target_date_obj.strftime('%Y-%m-%d')}) has already been processed!"
-                    )
-
-                # 2️⃣ lấy kết quả
-                result, date = await get_results_json(session)
-                if not result or "ĐB" not in result:
-                    print("[XSMB] Result not ready")
-                    return
-
-                win_number = result["ĐB"][0][-2:]
-
-                # 2.1️⃣ Xử lý LÔ (LOTO) - đếm số lần xuất hiện của các số 2 chữ số
-                loto_count = {}  # {số_2_chữ_số: số_lần_xuất_hiện}
-                for prize_key in ["ĐB", "G1", "G2", "G3", "G4", "G5", "G6", "G7"]:
-                    for number in result.get(prize_key, []):
-                        last_two = number[-2:]
-                        loto_count[last_two] = loto_count.get(last_two, 0) + 1
-
-                # 3️⃣ thống kê MINIGAME
-                total_players = await conn.fetchval(
-                    """
-                    SELECT COUNT(*)
-                    FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
-                                          AND guess_number IS NOT NULL
-
-                    """,
-                    target_date_obj,
-                )
-
-                winners = await conn.fetch(
-                    """
-                    SELECT user_id, guess_number
-                    FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
-                      AND guess_number = $2
-                    """,
-                    target_date_obj,
-                    win_number,
-                )
-
-                losers = await conn.fetch(
-                    """
-                    SELECT user_id, guess_number
-                    FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1
-                      AND guess_number != $2
-                    """,
-                    target_date_obj,
-                    win_number,
-                )
-
-                # 4️⃣ cộng tiền MINIGAME + gom message
-                for row in winners:
-                    await conn.execute(
-                        """
-                        UPDATE users
-                        SET balance = balance + $1
-                        WHERE user_id = $2
-                        """,
-                        REWARD_AMOUNT,
-                        row["user_id"],
-                    )
-
-                    messages.append(
-                        (
-                            row["user_id"],
-                            f"🎉 <b>CHÚC MỪNG BẠN!</b>\n\n"
-                            f"🎯 Số bạn đoán: <b>{row['guess_number']}</b>\n"
-                            f"🎯 Số trúng: <b>{win_number}</b>\n"
-                            f"💰 Nhận được <b>{REWARD_AMOUNT:,} VNĐ</b>",
-                            False,
-                        )
-                    )
-
-                for row in losers:
-                    messages.append(
-                        (
-                            row["user_id"],
-                            f"😢 <b>Rất tiếc!</b>\n\n"
-                            f"🎯 Số bạn đoán: <b>{row['guess_number']}</b>\n"
-                            f"🎯 Số trúng hôm nay: <b>{win_number}</b>\n"
-                            f"👉 Hẹn may mắn ngày mai!",
-                            False,
-                        )
-                    )
-
-                # 4.1️⃣ Xử lý LOTO - thống kê và trả thưởng
-                total_loto_players = await conn.fetchval(
-                    """
-                    SELECT COUNT(*)
-                    FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number_loto IS NOT NULL
-                    """
-                )
-
-                loto_players = await conn.fetch(
-                    """
-                    SELECT user_id, guess_number_loto
-                    FROM minigame
-                    WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
-                          (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                      AND guess_number_loto IS NOT NULL
-                    """
-                )
-
-                loto_winners_count = 0
-                total_loto_payout = 0
-
-                for row in loto_players:
-                    user_loto = row["guess_number_loto"]
-                    hits = loto_count.get(user_loto, 0)
-
-                    if hits > 0:
-                        # Trúng lô
-                        reward = hits * LOTO_REWARD_PER_HIT
-                        loto_winners_count += 1
-                        total_loto_payout += reward
-
-                        await conn.execute(
-                            """
-                            UPDATE users
-                            SET balance = balance + $1
-                            WHERE user_id = $2
-                            """,
-                            reward,
-                            row["user_id"],
-                        )
-
-                        messages.append(
-                            (
-                                row["user_id"],
-                                f"🎊 <b>TRÚNG LÔ!</b>\n\n"
-                                f"🎯 Số lô của bạn: <b>{user_loto}</b>\n"
-                                f"✨ Về <b>{hits} nháy</b>\n"
-                                f"💰 Nhận được <b>{reward:,} VNĐ</b>",
-                                False,
-                            )
-                        )
-                    else:
-                        # Không trúng
-                        messages.append(
-                            (
-                                row["user_id"],
-                                f"😢 <b>Lô không trúng!</b>\n\n"
-                                f"🎯 Số lô của bạn: <b>{user_loto}</b>\n"
-                                f"👉 Chúc may mắn lần sau!",
-                                False,
-                            )
-                        )
-
-                # 5️⃣ gửi channel (bao gồm cả thống kê LOTO)
-                channel_message = (
-                    f"📢 <b>KẾT QUẢ MINIGAME XSMB ngày {date}</b>\n\n"
-                    f"🎯 <b>Số đặc biệt:</b> {win_number}\n"
-                    f"👥 <b>Tham gia:</b> {total_players}\n"
-                    f"🏆 <b>Trúng:</b> {len(winners)}\n"
-                    f"💰 <b>Thưởng:</b> {REWARD_AMOUNT:,} VNĐ\n\n"
-                    f"🎲 <b>LOTO (LÔ):</b>\n"
-                    f"👥 <b>Tham gia:</b> {total_loto_players}\n"
-                    f"🏆 <b>Trúng:</b> {loto_winners_count}\n"
-                    f"💵 <b>Tổng thưởng:</b> {total_loto_payout:,} VNĐ\n\n"
-                    f"🔰 @ket_qua_xsmb_bot"
-                )
-
-                messages.append((CHANNEL_ID, channel_message, False))
-                messages.append((SUB_CHANNEL_ID, channel_message, False))
-
-                # 6️⃣ đánh dấu đã xử lý
-                await conn.execute(
-                    """
-                    INSERT INTO xsmb_result (result_date, win_number)
-                    VALUES ($1, $2)
-                    """,
-                    target_date_obj,
-                    win_number,
-                )
-
-        # 7️⃣ gửi Telegram song song sau khi commit DB
-        await asyncio.gather(
-            *[
-                send_telegram_message(session, chat_id, text, kb)
-                for chat_id, text, kb in messages
-            ]
-        )
-
-    logging.info("[XSMB] Result processing completed")
-
-
 # ================== CAPTCHA ==================
 @routes.get("/admin")
 async def admin_page(request):
@@ -399,35 +168,6 @@ async def admin_process_withdraws(request):
             "processed": processed,
         }
     )
-
-
-@routes.post("/admin/run-job")
-async def admin_run_job(request):
-    """Manually trigger the XSMB result checking job"""
-    token = request.headers.get("X-Admin-Token", "")
-
-    if not token or token != ADMIN_TOKEN:
-        return web.json_response({"error": "Unauthorized"}, status=401)
-
-    try:
-        data = await request.json()
-        target_date = data.get("date")
-
-        logging.info(f"[ADMIN] Manual job triggered for date: {target_date}")
-        await check_xsmb_result_job(target_date=target_date)
-        return web.json_response({"message": "Job executed successfully!"}, status=200)
-    except ValueError as e:
-        error_msg = str(e)
-        # Check if it's an "already processed" error or date format error
-        if "already been processed" in error_msg:
-            logging.warning(f"[ADMIN] {error_msg}")
-            return web.json_response({"error": error_msg}, status=409)
-        else:
-            logging.error(f"[ADMIN] Invalid date format: {error_msg}")
-            return web.json_response({"error": error_msg}, status=400)
-    except Exception as e:
-        logging.error(f"[ADMIN] Job execution failed: {e}")
-        return web.json_response({"error": f"Job failed: {str(e)}"}, status=500)
 
 
 @routes.get("/verify")
@@ -655,10 +395,6 @@ async def submit(request):
 # ================== APP ==================
 async def init_app():
     await db.init()
-
-    scheduler = AsyncIOScheduler(timezone=VN_TZ)
-    scheduler.add_job(check_xsmb_result_job, trigger="cron", hour=18, minute=45)
-    scheduler.start()
 
     app = web.Application()
     app.add_routes(routes)
