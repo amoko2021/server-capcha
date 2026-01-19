@@ -251,7 +251,11 @@ async def approve_withdraw(request):
                 if len(parts) == 3:
                     name, number, bank_name = parts
                     masked_number = number[:2] + "****" + number[-2:]
-                    formatted_bank_info = f"<b>{name}</b> - <b>{masked_number}</b> - <b>{bank_name}</b>"
+                    formatted_bank_info = (
+                        f"<b>👤 Tên:</b> {name}\n"
+                        f"<b>💳 Số tài khoản:</b> {masked_number}\n"
+                        f"<b>🏦 Ngân hàng:</b> {bank_name}"
+                    )
                 else:
                     formatted_bank_info = bank_info
             else:
@@ -270,9 +274,10 @@ async def approve_withdraw(request):
             await send_telegram_message(
                 session,
                 SUB_CHANNEL_ID,
-                f"<b>Chuyển khoản thành công!</b>\n\n" +
-                f"<b>Số tiền:</b> {amount:,} VNĐ\n" +
-                f"<b>Người nhận:</b> {formatted_bank_info}",
+                f"<b>✅ Chuyển khoản thành công!</b>\n\n" +
+                f"<b>💰 Số tiền:</b> {amount:,} VNĐ\n" +
+                f"{formatted_bank_info}\n\n" +
+                f"🔗 <a href='t.me/ket_qua_xsmb_bot/xsmb'>THAM GIA</a>",
             )
 
         return web.json_response({"ok": True})
