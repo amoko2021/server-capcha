@@ -234,6 +234,29 @@ async def approve_withdraw(request):
         wid = int(request.match_info["id"])
 
         async with db.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT user_id, amount, bank_info FROM withdraw_requests WHERE id = $1 AND status = 'pending'",
+                wid,
+            )
+            if not row:
+                return web.json_response({"error": "Withdrawal not found or not pending"}, status=404)
+
+            user_id = row['user_id']
+            amount = row['amount']
+            bank_info = row['bank_info']
+
+            # Parse and mask bank info
+            if bank_info:
+                parts = bank_info.split(" - ")
+                if len(parts) == 3:
+                    name, number, bank_name = parts
+                    masked_number = number[:2] + "****" + number[-2:]
+                    formatted_bank_info = f"<b>{name}</b> - <b>{masked_number}</b> - <b>{bank_name}</b>"
+                else:
+                    formatted_bank_info = bank_info
+            else:
+                formatted_bank_info = "N/A"
+
             await conn.execute(
                 """
                 UPDATE withdraw_requests
@@ -241,6 +264,15 @@ async def approve_withdraw(request):
                 WHERE id = $1 AND status = 'pending'
             """,
                 wid,
+            )
+
+        async with aiohttp.ClientSession() as session:
+            await send_telegram_message(
+                session,
+                SUB_CHANNEL_ID,
+                f"<b>Chuyển khoản thành công!</b>\n\n" +
+                f"<b>Số tiền:</b> {amount:,} VNĐ\n" +
+                f"<b>Người nhận:</b> {formatted_bank_info}",
             )
 
         return web.json_response({"ok": True})
