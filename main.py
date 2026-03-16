@@ -50,6 +50,7 @@ async def send_telegram_message(
     text: str,
     with_keyboard: bool = False,
     with_inline_webapp: bool = False,
+    with_inline_buttons: bool = False,
 ):
     async with SEND_SEM:
         try:
@@ -77,6 +78,17 @@ async def send_telegram_message(
                                 "web_app": {
                                     "url": "https://tele-web-app-production-81db.up.railway.app"
                                 },
+                            }
+                        ]
+                    ]
+                }
+            if with_inline_buttons:
+                payload["reply_markup"] = {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "Xem kết quả",
+                                "url": "https://t.me/ket_qua_xsmb_bot/xsmb",
                             }
                         ]
                     ]
@@ -277,7 +289,7 @@ async def approve_withdraw(request):
                 f"<b>✅ Chuyển khoản thành công!</b>\n\n" +
                 f"<b>💰 Số tiền:</b> {amount:,} VNĐ\n" +
                 f"{formatted_bank_info}\n\n",
-                with_inline_webapp=True
+                with_inline_buttons=True
             )
 
         return web.json_response({"ok": True})
