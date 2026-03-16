@@ -87,7 +87,7 @@ async def send_telegram_message(
                     "inline_keyboard": [
                         [
                             {
-                                "text": "Xem kết quả",
+                                "text": "Tham gia",
                                 "url": "https://t.me/ket_qua_xsmb_bot/xsmb",
                             }
                         ]
