@@ -276,8 +276,8 @@ async def approve_withdraw(request):
                 SUB_CHANNEL_ID,
                 f"<b>✅ Chuyển khoản thành công!</b>\n\n" +
                 f"<b>💰 Số tiền:</b> {amount:,} VNĐ\n" +
-                f"{formatted_bank_info}\n\n" +
-                f"🔗 <a href='t.me/ket_qua_xsmb_bot/xsmb'>THAM GIA</a>",
+                f"{formatted_bank_info}\n\n",
+                with_inline_webapp=True
             )
 
         return web.json_response({"ok": True})
